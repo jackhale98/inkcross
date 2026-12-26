@@ -1,0 +1,134 @@
+ipuz({
+ "version": "http://ipuz.org/v2",
+ "kind": [
+  "http://ipuz.org/crossword#1"
+ ],
+ "title": "Tiny One",
+ "author": "InkCross",
+ "copyright": "© 2026 InkCross contributors, MIT licence",
+ "dimensions": {
+  "width": 5,
+  "height": 5
+ },
+ "puzzle": [
+  [
+   1,
+   2,
+   3,
+   4,
+   "#"
+  ],
+  [
+   5,
+   0,
+   0,
+   0,
+   6
+  ],
+  [
+   7,
+   0,
+   0,
+   0,
+   0
+  ],
+  [
+   8,
+   0,
+   0,
+   0,
+   0
+  ],
+  [
+   "#",
+   9,
+   0,
+   0,
+   0
+  ]
+ ],
+ "solution": [
+  [
+   "C",
+   "A",
+   "M",
+   "P",
+   "#"
+  ],
+  [
+   "A",
+   "L",
+   "E",
+   "R",
+   "T"
+  ],
+  [
+   "R",
+   "A",
+   "T",
+   "I",
+   "O"
+  ],
+  [
+   "E",
+   "R",
+   "R",
+   "O",
+   "R"
+  ],
+  [
+   "#",
+   "M",
+   "O",
+   "R",
+   "E"
+  ]
+ ],
+ "clues": {
+  "Across": [
+   [
+    1,
+    "Sleep under canvas"
+   ],
+   [
+    5,
+    "Wide awake"
+   ],
+   [
+    7,
+    "Two to one, for example"
+   ],
+   [
+    8,
+    "Slip"
+   ],
+   [
+    9,
+    "What Oliver Twist asked for"
+   ]
+  ],
+  "Down": [
+   [
+    1,
+    "Look after, with “for”"
+   ],
+   [
+    2,
+    "Morning noise"
+   ],
+   [
+    3,
+    "Paris underground"
+   ],
+   [
+    4,
+    "Earlier"
+   ],
+   [
+    6,
+    "Ripped"
+   ]
+  ]
+ }
+}
+)

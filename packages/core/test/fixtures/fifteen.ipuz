@@ -1,0 +1,855 @@
+{
+ "version": "http://ipuz.org/v2",
+ "kind": [
+  "http://ipuz.org/crossword#1"
+ ],
+ "title": "First Page",
+ "author": "InkCross",
+ "copyright": "© 2026 InkCross contributors, MIT licence",
+ "dimensions": {
+  "width": 15,
+  "height": 15
+ },
+ "puzzle": [
+  [
+   1,
+   2,
+   3,
+   4,
+   "#",
+   5,
+   6,
+   7,
+   8,
+   "#",
+   "#",
+   9,
+   10,
+   11,
+   12
+  ],
+  [
+   13,
+   0,
+   0,
+   0,
+   "#",
+   14,
+   0,
+   0,
+   0,
+   "#",
+   15,
+   0,
+   0,
+   0,
+   0
+  ],
+  [
+   16,
+   0,
+   0,
+   0,
+   "#",
+   17,
+   0,
+   0,
+   0,
+   "#",
+   18,
+   0,
+   0,
+   0,
+   0
+  ],
+  [
+   "#",
+   19,
+   0,
+   0,
+   20,
+   0,
+   "#",
+   21,
+   0,
+   22,
+   0,
+   "#",
+   "#",
+   "#",
+   "#"
+  ],
+  [
+   "#",
+   "#",
+   "#",
+   23,
+   0,
+   0,
+   24,
+   0,
+   0,
+   0,
+   0,
+   "#",
+   25,
+   26,
+   27
+  ],
+  [
+   28,
+   29,
+   30,
+   0,
+   0,
+   0,
+   0,
+   "#",
+   31,
+   0,
+   0,
+   32,
+   0,
+   0,
+   0
+  ],
+  [
+   33,
+   0,
+   0,
+   "#",
+   34,
+   0,
+   0,
+   35,
+   "#",
+   36,
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  [
+   37,
+   0,
+   0,
+   38,
+   "#",
+   "#",
+   39,
+   0,
+   40,
+   "#",
+   "#",
+   41,
+   0,
+   0,
+   0
+  ],
+  [
+   42,
+   0,
+   0,
+   0,
+   43,
+   44,
+   "#",
+   45,
+   0,
+   46,
+   47,
+   "#",
+   48,
+   0,
+   0
+  ],
+  [
+   49,
+   0,
+   0,
+   0,
+   0,
+   0,
+   50,
+   "#",
+   51,
+   0,
+   0,
+   52,
+   0,
+   0,
+   0
+  ],
+  [
+   53,
+   0,
+   0,
+   "#",
+   54,
+   0,
+   0,
+   55,
+   0,
+   0,
+   0,
+   0,
+   "#",
+   "#",
+   "#"
+  ],
+  [
+   "#",
+   "#",
+   "#",
+   "#",
+   56,
+   0,
+   0,
+   0,
+   "#",
+   57,
+   0,
+   0,
+   58,
+   59,
+   "#"
+  ],
+  [
+   60,
+   61,
+   62,
+   63,
+   0,
+   "#",
+   64,
+   0,
+   65,
+   0,
+   "#",
+   66,
+   0,
+   0,
+   67
+  ],
+  [
+   68,
+   0,
+   0,
+   0,
+   0,
+   "#",
+   69,
+   0,
+   0,
+   0,
+   "#",
+   70,
+   0,
+   0,
+   0
+  ],
+  [
+   71,
+   0,
+   0,
+   0,
+   "#",
+   "#",
+   72,
+   0,
+   0,
+   0,
+   "#",
+   73,
+   0,
+   0,
+   0
+  ]
+ ],
+ "solution": [
+  [
+   "T",
+   "O",
+   "F",
+   "U",
+   "#",
+   "C",
+   "A",
+   "R",
+   "B",
+   "#",
+   "#",
+   "A",
+   "W",
+   "A",
+   "Y"
+  ],
+  [
+   "O",
+   "P",
+   "E",
+   "N",
+   "#",
+   "A",
+   "L",
+   "O",
+   "E",
+   "#",
+   "S",
+   "L",
+   "O",
+   "P",
+   "E"
+  ],
+  [
+   "P",
+   "U",
+   "L",
+   "L",
+   "#",
+   "M",
+   "E",
+   "A",
+   "L",
+   "#",
+   "P",
+   "L",
+   "O",
+   "T",
+   "S"
+  ],
+  [
+   "#",
+   "S",
+   "L",
+   "I",
+   "D",
+   "E",
+   "#",
+   "D",
+   "I",
+   "S",
+   "H",
+   "#",
+   "#",
+   "#",
+   "#"
+  ],
+  [
+   "#",
+   "#",
+   "#",
+   "K",
+   "E",
+   "R",
+   "O",
+   "S",
+   "E",
+   "N",
+   "E",
+   "#",
+   "A",
+   "N",
+   "D"
+  ],
+  [
+   "S",
+   "I",
+   "D",
+   "E",
+   "B",
+   "A",
+   "R",
+   "#",
+   "F",
+   "O",
+   "R",
+   "E",
+   "S",
+   "E",
+   "E"
+  ],
+  [
+   "T",
+   "O",
+   "O",
+   "#",
+   "T",
+   "S",
+   "A",
+   "R",
+   "#",
+   "W",
+   "E",
+   "A",
+   "S",
+   "E",
+   "L"
+  ],
+  [
+   "O",
+   "D",
+   "O",
+   "R",
+   "#",
+   "#",
+   "L",
+   "E",
+   "D",
+   "#",
+   "#",
+   "R",
+   "U",
+   "D",
+   "E"
+  ],
+  [
+   "L",
+   "I",
+   "M",
+   "I",
+   "T",
+   "S",
+   "#",
+   "D",
+   "I",
+   "M",
+   "E",
+   "#",
+   "M",
+   "E",
+   "T"
+  ],
+  [
+   "E",
+   "N",
+   "E",
+   "M",
+   "I",
+   "E",
+   "S",
+   "#",
+   "C",
+   "O",
+   "N",
+   "C",
+   "E",
+   "D",
+   "E"
+  ],
+  [
+   "N",
+   "E",
+   "D",
+   "#",
+   "P",
+   "R",
+   "E",
+   "S",
+   "E",
+   "R",
+   "V",
+   "E",
+   "#",
+   "#",
+   "#"
+  ],
+  [
+   "#",
+   "#",
+   "#",
+   "#",
+   "P",
+   "A",
+   "R",
+   "T",
+   "#",
+   "T",
+   "Y",
+   "L",
+   "E",
+   "R",
+   "#"
+  ],
+  [
+   "P",
+   "A",
+   "S",
+   "T",
+   "E",
+   "#",
+   "M",
+   "A",
+   "Y",
+   "A",
+   "#",
+   "E",
+   "Y",
+   "E",
+   "D"
+  ],
+  [
+   "A",
+   "S",
+   "K",
+   "E",
+   "D",
+   "#",
+   "O",
+   "V",
+   "E",
+   "R",
+   "#",
+   "B",
+   "R",
+   "E",
+   "E"
+  ],
+  [
+   "S",
+   "K",
+   "I",
+   "N",
+   "#",
+   "#",
+   "N",
+   "E",
+   "T",
+   "S",
+   "#",
+   "S",
+   "E",
+   "L",
+   "F"
+  ]
+ ],
+ "clues": {
+  "Across": [
+   [
+    1,
+    "Block of bean curd"
+   ],
+   [
+    5,
+    "Bread or pasta, to a dieter"
+   ],
+   [
+    9,
+    "Not playing at home"
+   ],
+   [
+    13,
+    "Ready for customers"
+   ],
+   [
+    14,
+    "Plant that soothes a sunburn"
+   ],
+   [
+    15,
+    "Place for a skier"
+   ],
+   [
+    16,
+    "Sign on a door that people push anyway"
+   ],
+   [
+    17,
+    "Breakfast, lunch or dinner"
+   ],
+   [
+    18,
+    "Gardeners’ patches, or novelists’ plans"
+   ],
+   [
+    19,
+    "Playground ride that needs no batteries"
+   ],
+   [
+    21,
+    "Something for the sink after supper"
+   ],
+   [
+    23,
+    "Fuel for a camping lantern"
+   ],
+   [
+    25,
+    "Word between salt and pepper"
+   ],
+   [
+    28,
+    "Private chat between a judge and the lawyers"
+   ],
+   [
+    31,
+    "Predict"
+   ],
+   [
+    33,
+    "As well"
+   ],
+   [
+    34,
+    "Ivan the Terrible, for one"
+   ],
+   [
+    36,
+    "It goes “pop” in a nursery rhyme"
+   ],
+   [
+    37,
+    "Reason to open a window"
+   ],
+   [
+    39,
+    "Was in front"
+   ],
+   [
+    41,
+    "Likely to talk with a full mouth"
+   ],
+   [
+    42,
+    "Speed signs show them"
+   ],
+   [
+    45,
+    "Coin smaller than a nickel but worth twice as much"
+   ],
+   [
+    48,
+    "Came across"
+   ],
+   [
+    49,
+    "Cats and dogs, in most cartoons"
+   ],
+   [
+    51,
+    "Admit defeat"
+   ],
+   [
+    53,
+    "Flanders who lives next door to Homer Simpson"
+   ],
+   [
+    54,
+    "Turn cucumbers into pickles, say"
+   ],
+   [
+    56,
+    "Role in a play, or line in a hairdo"
+   ],
+   [
+    57,
+    "John who became the tenth US president"
+   ],
+   [
+    60,
+    "What follows “copy” on a computer"
+   ],
+   [
+    64,
+    "Poet Angelou"
+   ],
+   [
+    66,
+    "Looked over"
+   ],
+   [
+    68,
+    "Put a question to"
+   ],
+   [
+    69,
+    "Finished"
+   ],
+   [
+    70,
+    "Town with the Prancing Pony inn, in <i>The Lord of the Rings</i>"
+   ],
+   [
+    71,
+    "The body’s largest organ"
+   ],
+   [
+    72,
+    "Goalkeepers stand in front of them"
+   ],
+   [
+    73,
+    "Word before service or esteem"
+   ]
+  ],
+  "Down": [
+   [
+    1,
+    "Toy that spins until it falls over"
+   ],
+   [
+    2,
+    "Numbered work by a composer"
+   ],
+   [
+    3,
+    "Took a tumble"
+   ],
+   [
+    4,
+    "Take back a thumbs-up online"
+   ],
+   [
+    5,
+    "Most phones have two or three of them"
+   ],
+   [
+    6,
+    "Pub pint"
+   ],
+   [
+    7,
+    "They all lead to Rome, it is said"
+   ],
+   [
+    8,
+    "Something held, but not in the hand"
+   ],
+   [
+    9,
+    "The whole lot"
+   ],
+   [
+    10,
+    "Try to win with flowers and poetry"
+   ],
+   [
+    11,
+    "Suitable"
+   ],
+   [
+    12,
+    "“I do,” in other words"
+   ],
+   [
+    15,
+    "Ball or globe"
+   ],
+   [
+    20,
+    "What a borrower is in"
+   ],
+   [
+    22,
+    "Flakes that fall without a sound"
+   ],
+   [
+    24,
+    "Kind of exam with nothing to write down"
+   ],
+   [
+    25,
+    "Take for granted"
+   ],
+   [
+    26,
+    "Could not do without"
+   ],
+   [
+    27,
+    "Key for getting rid of a mistake"
+   ],
+   [
+    28,
+    "Like some bases in baseball"
+   ],
+   [
+    29,
+    "Element often added to table salt"
+   ],
+   [
+    30,
+    "Certain to end badly"
+   ],
+   [
+    32,
+    "Place for a carpenter’s pencil when both hands are full"
+   ],
+   [
+    35,
+    "Color of a stop sign"
+   ],
+   [
+    38,
+    "Edge of a glass"
+   ],
+   [
+    40,
+    "A pair of them can show anything from two to twelve"
+   ],
+   [
+    43,
+    "Left a little extra for the waiter"
+   ],
+   [
+    44,
+    "Evening in Italy"
+   ],
+   [
+    46,
+    "Partners of pestles"
+   ],
+   [
+    47,
+    "Green-eyed feeling"
+   ],
+   [
+    50,
+    "Talk given from a pulpit"
+   ],
+   [
+    52,
+    "People that gossip magazines write about"
+   ],
+   [
+    55,
+    "Five lines for writing music on"
+   ],
+   [
+    58,
+    "Jane who fell for Mr. Rochester"
+   ],
+   [
+    59,
+    "Angler’s winder"
+   ],
+   [
+    60,
+    "Ballet steps"
+   ],
+   [
+    61,
+    "Inquire"
+   ],
+   [
+    62,
+    "One of a pair on a chairlift"
+   ],
+   [
+    63,
+    "Number of pins in a bowling lane"
+   ],
+   [
+    65,
+    "So far"
+   ],
+   [
+    67,
+    "Letters on the number 3 of a phone"
+   ]
+  ]
+ },
+ "date": "10/09/2026",
+ "publisher": "InkCross"
+}

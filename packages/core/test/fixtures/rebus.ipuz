@@ -1,0 +1,105 @@
+{
+ "version": "http://ipuz.org/v2",
+ "kind": [
+  "http://ipuz.org/crossword#1"
+ ],
+ "title": "All Heart",
+ "author": "InkCross",
+ "copyright": "© 2026 InkCross",
+ "notes": "One word is written\nin a single square.",
+ "dimensions": {
+  "width": 5,
+  "height": 3
+ },
+ "puzzle": [
+  [
+   1,
+   2,
+   3,
+   4,
+   0
+  ],
+  [
+   "#",
+   {
+    "cell": 5,
+    "style": {
+     "shapebg": "circle"
+    }
+   },
+   {
+    "cell": 0,
+    "style": {
+     "color": "dcdcdc"
+    }
+   },
+   {
+    "cell": 0,
+    "style": {
+     "shapebg": "circle"
+    }
+   },
+   "#"
+  ],
+  [
+   6,
+   0,
+   0,
+   0,
+   0
+  ]
+ ],
+ "solution": [
+  [
+   "S",
+   "W",
+   "E",
+   "HEART",
+   "T"
+  ],
+  [
+   "#",
+   "E",
+   "A",
+   "R",
+   "#"
+  ],
+  [
+   "B",
+   "E",
+   "HEART",
+   "T",
+   "S"
+  ]
+ ],
+ "clues": {
+  "Across": [
+   [
+    1,
+    "One square here holds a whole word"
+   ],
+   [
+    5,
+    "One square here holds a whole word"
+   ],
+   [
+    6,
+    "One square here holds a whole word"
+   ]
+  ],
+  "Down": [
+   [
+    2,
+    "One square here holds a whole word"
+   ],
+   [
+    3,
+    "One square here holds a whole word"
+   ],
+   [
+    4,
+    "One square here holds a whole word"
+   ]
+  ]
+ }
+}

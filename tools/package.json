@@ -5,6 +5,7 @@
   "license": "MIT",
   "scripts": {
     "typecheck": "tsc --noEmit",
+    "test": "tsx make-fixtures/index.ts --check",
     "fixtures": "tsx make-fixtures/index.ts",
     "sample": "tsx render-sample.ts",
     "icons": "tsx make-icons.ts"

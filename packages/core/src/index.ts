@@ -1,5 +1,17 @@
 export * from './model';
+export * from './formats/errors';
+export { parsePuz, unlockPuz, puzChecksum } from './formats/puz';
+export { parseIpuz } from './formats/ipuz';
+export { parsePuzzle, sniff, type FileKind } from './formats/sniff';
+export * from './puzzle/numbering';
+export * from './puzzle/puzzle';
+export * from './text/clueText';
 export * from './layout/drawList';
+export * from './layout/measure';
+export * from './layout/layout';
 export * from './ink/types';
 export { sha256Hex } from './util/sha256';
 export { utf8Encode } from './util/bytes';
+export * from './ink/assign';
+export * from './ink/nearest';
+export * from './game/check';

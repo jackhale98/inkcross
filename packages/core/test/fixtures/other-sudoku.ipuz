@@ -1,0 +1,11 @@
+{
+ "version": "http://ipuz.org/v2",
+ "kind": [
+  "http://ipuz.org/sudoku#1"
+ ],
+ "dimensions": {
+  "width": 9,
+  "height": 9
+ },
+ "puzzle": []
+}
