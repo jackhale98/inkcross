@@ -83,8 +83,8 @@ export function buildTestPage(width: number, height: number): TestPage {
   const left = 200;
   text(left, 112, 44, 'InkCross test page', true);
   const steps = [
-    '1.  Grid 1: write each small grey letter in its square, A to Y.',
-    '2.  Grid 2: do the same, B to Z.',
+    '1.  Grid 1: write each small grey letter in its square, in capitals.',
+    '2.  Grid 2: do the same.',
     '3.  Grid 3: do the same. Each row is a word.',
     '4.  Grid 1: erase your C, M and T, then write them again.',
     '5.  Draw a + over each of the four corner marks.',

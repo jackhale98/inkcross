@@ -7,7 +7,8 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint . --max-warnings 0",
     "test": "jest",
-    "build": "node ../../tools/build-plugin.mjs spike"
+    "build": "node ../../tools/build-plugin.mjs spike",
+    "test:native": "node ../../tools/test-native.mjs spike"
   },
   "dependencies": {
     "react": "19.0.0",

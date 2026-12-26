@@ -26,6 +26,7 @@ Run these from the repository root.
 |---|---|
 | `npm run setup` | Installs every package from its own lockfile |
 | `npm run check` | Type checks, lint and tests for every package, side by side, plus the check that this file matches the plan |
+| `npm run check:native` | Runs the Kotlin page renderer on real Android drawing code, without a tablet |
 | `npm run build:spike` | Builds `apps/spike/build/outputs/InkCrossSpike.snplg` and inspects what is inside |
 | `npm run bump:spike` | Raises `versionCode`. Do this before every build given to the owner. |
 | `npm run fixtures` | Rewrites the test puzzles in `packages/core/test/fixtures` |

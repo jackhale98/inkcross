@@ -186,6 +186,17 @@ android {
     buildToolsVersion rootProject.ext.buildToolsVersion
     compileSdk rootProject.ext.compileSdkVersion
 
+    // InkCross: see DrawListRendererTest.kt.
+    testOptions.unitTests {
+        all { test ->
+            ["inkcross.pages", "robolectric.dependency.repo.url"].each { name ->
+                if (System.getProperty(name)) { test.systemProperty(name, System.getProperty(name)) }
+            }
+            test.outputs.upToDateWhen { false }
+            test.testLogging { events("failed"); exceptionFormat = "full" }
+        }
+    }
+
     namespace "com.inkcross.spike"
     defaultConfig {
         applicationId "com.inkcross.spike"
@@ -230,4 +241,8 @@ dependencies {
     } else {
         implementation jscFlavor
     }
+
+    // InkCross: runs the page renderer on real Android drawing code, on a computer.
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.14.1")
 }
