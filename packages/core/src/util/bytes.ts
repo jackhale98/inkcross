@@ -97,3 +97,25 @@ export function latin1Decode(bytes: Uint8Array): string {
   parts.push(String.fromCharCode(...run));
   return parts.join('');
 }
+
+const BASE64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+
+/** File bytes cross from Kotlin as base64. Line breaks and padding are skipped; anything else is an error. */
+export function base64Decode(text: string): Uint8Array {
+  const clean = text.replace(/[\r\n=]/g, '');
+  const out = new Uint8Array(Math.floor((clean.length * 3) / 4));
+  let bits = 0;
+  let held = 0;
+  let at = 0;
+  for (let i = 0; i < clean.length; i++) {
+    const value = BASE64.indexOf(clean[i]!);
+    if (value < 0) throw new Error('This is not base64 text.');
+    held = ((held << 6) | value) & 0xffffff;
+    bits += 6;
+    if (bits >= 8) {
+      bits -= 8;
+      out[at++] = (held >> bits) & 0xff;
+    }
+  }
+  return out;
+}

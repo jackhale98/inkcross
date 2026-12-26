@@ -5,6 +5,7 @@ import {unwrap, withTimeout} from './host';
 import {bounds, inkHash, readPage, readStroke, readStrokes, squareOf, strokesOf, type RawStroke} from './ink';
 import {isMark, lineElement, questionPath, textElement, trianglePath} from './marks';
 import {nativeModule} from './native';
+import {tryOwnReader} from './ownReader';
 import {findPrivateDir} from './start';
 import {note, report, restoreReport, saveReport, step, tellView} from './report';
 import {GRID_LETTERS} from './testPage';
@@ -144,6 +145,8 @@ async function firstCheck(path: string): Promise<void> {
   note('S5', 'strokes per grid', perGrid(raw, page.grids));
   await saveReport();
 
+  await step('S6', 'our own reader', 60000, async () => tryOwnReader(raw, page.grids));
+  await saveReport();
   await probeRecognition(strokes, raw, page);
   await saveReport();
 

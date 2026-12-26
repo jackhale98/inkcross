@@ -110,10 +110,22 @@ files.set('other-barred.ipuz', json(writeIpuz(five, { puzzle: [[{ cell: 1, style
 files.set('other-web-page.puz', Buffer.from('<!DOCTYPE html>\n<html><head><title>Not found</title></head><body>No puzzle today.</body></html>\n'));
 files.set('other-jpz.jpz', Buffer.from('<?xml version="1.0"?>\n<crossword-compiler xmlns="http://crossword.info/xml/crossword-compiler"></crossword-compiler>\n'));
 
+// The test plugin carries one puzzle inside it, and reads it with the real reader.
+const sampleFile = resolve(__dirname, '../../apps/spike/src/samplePuzzle.ts');
+const sample = Buffer.from(
+  `// Written by tools/make-fixtures. The original puzzle "${fifteen.title}", as a .puz file in base64.\nexport const SAMPLE_PUZ =\n${files
+    .get('fifteen.puz')!
+    .toString('base64')
+    .match(/.{1,100}/g)!
+    .map(line => `  '${line}'`)
+    .join(' +\n')};\n`,
+);
+
 const check = process.argv.includes('--check');
 if (check) {
   const bad = [...files].filter(([name, data]) => !existsSync(join(folder, name)) || !readFileSync(join(folder, name)).equals(data)).map(([name]) => name);
   const extra = existsSync(folder) ? readdirSync(folder).filter(name => !files.has(name)) : [];
+  if (!existsSync(sampleFile) || !readFileSync(sampleFile).equals(sample)) bad.push('samplePuzzle.ts');
   if (bad.length + extra.length) {
     console.error(`Out of date: ${[...bad, ...extra].join(', ')}. Run "npm run fixtures".`);
     process.exit(1);
@@ -123,5 +135,6 @@ if (check) {
   mkdirSync(folder, { recursive: true });
   for (const name of readdirSync(folder)) if (!files.has(name)) rmSync(join(folder, name));
   for (const [name, data] of files) writeFileSync(join(folder, name), data);
+  writeFileSync(sampleFile, sample);
   console.log(`wrote ${files.size} fixtures to ${folder}`);
 }

@@ -29,8 +29,8 @@ Run these from the repository root.
 | `npm run check:native` | Runs the Kotlin page renderer on real Android drawing code, without a tablet |
 | `npm run build:spike` | Builds `apps/spike/build/outputs/InkCrossSpike.snplg` and inspects what is inside |
 | `npm run bump:spike` | Raises `versionCode`. Do this before every build given to the owner. |
-| `npm run fixtures` | Rewrites the test puzzles in `packages/core/test/fixtures` |
-| `npm run sample` | Draws the 15×15 sample pages into `docs/sample` |
+| `npm run fixtures` | Rewrites the test puzzles in `packages/core/test/fixtures`, and the sample inside the spike |
+| `npm run sample` | Draws the sample pages into `docs/sample` |
 | `node tools/check-docs.mjs --write` | Copies the rules and facts below from `PLAN.md` |
 
 Needs Node 18 or later, JDK 17, and the Android SDK with platform 35 and build tools 35.0.0. The first build also downloads the NDK. The apps were created with:

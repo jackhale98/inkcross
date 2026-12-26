@@ -11,7 +11,7 @@ export * from './layout/measure';
 export * from './layout/layout';
 export * from './ink/types';
 export { sha256Hex } from './util/sha256';
-export { utf8Encode } from './util/bytes';
+export { base64Decode, utf8Encode } from './util/bytes';
 export * from './ink/assign';
 export * from './ink/nearest';
 export * from './game/check';

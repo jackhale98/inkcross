@@ -114,28 +114,36 @@ function addToZones(zones: Float64Array, x: number, y: number, cos: number, sin:
   }
 }
 
-/** Mean distance from each point of one shape to the nearest point of the other. */
-function oneWay(a: Float64Array, b: Float64Array, angle: number): number {
+const columnBest = new Float64Array(POINTS);
+
+/**
+ * Mean distance from each point of one shape to the nearest point of the other, averaged over both
+ * directions. One pass does both, because this is where nearly all the time goes.
+ */
+function distance(one: Shape, two: Shape, angle: number): number {
+  const a = one.points;
+  const b = two.points;
   const turn = angle * angle;
   let sum = 0;
+  columnBest.fill(Infinity);
   for (let i = 0; i < a.length; i += 4) {
     let best = Infinity;
     const x = a[i]!;
     const y = a[i + 1]!;
     const c = a[i + 2]!;
     const s = a[i + 3]!;
-    for (let k = 0; k < b.length; k += 4) {
+    for (let k = 0, n = 0; n < POINTS; k += 4, n++) {
       const dx = x - b[k]!;
       const dy = y - b[k + 1]!;
       const d = dx * dx + dy * dy + turn * (1 - (c * b[k + 2]! + s * b[k + 3]!));
       if (d < best) best = d;
+      if (d < columnBest[n]!) columnBest[n] = d;
     }
     sum += best;
   }
-  return sum / (a.length / 4);
+  for (let n = 0; n < POINTS; n++) sum += columnBest[n]!;
+  return sum / (2 * POINTS);
 }
-
-const distance = (a: Shape, b: Shape, angle: number) => (oneWay(a.points, b.points, angle) + oneWay(b.points, a.points, angle)) / 2;
 
 function zoneDistance(a: Float64Array, b: Float64Array): number {
   let sum = 0;

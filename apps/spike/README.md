@@ -25,6 +25,7 @@ Your strokes from the test page, a picture of that page, timings, the tablet's m
 
 | Probe | Where |
 |---|---|
-| S1 device and page size, S2 page background, S3 extra pages | `src/start.ts` |
+| S1 device and page size, S2 page background, S3 extra pages | `src/start.ts`, `src/samplePages.ts` |
 | S4 timings, S5 alignment, S6 recognition, S7 marks, S8 erase and undo | `src/check.ts` |
+| S6 also: our own letter reader, taught from one grid and tested on the next | `src/ownReader.ts` |
 | S9 download | `src/download.ts` |

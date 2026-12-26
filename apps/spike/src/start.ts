@@ -7,7 +7,7 @@ import {HostError, unwrap, withTimeout} from './host';
 import {nativeModule, type FontPaths, type ImageMatch, type InkCrossNative} from './native';
 import {beginReport, note, report, saveReport, stamp, step, setPrivateDir} from './report';
 import {buildTestPage} from './testPage';
-import {extraPages} from './extraPages';
+import {samplePages} from './samplePages';
 import config from '../PluginConfig.json';
 
 export const STORAGE = '/storage/emulated/0';
@@ -218,7 +218,7 @@ export async function startTest(): Promise<StartResult> {
 
   // S3
   const folder = pngs[0]!.slice(0, pngs[0]!.lastIndexOf('/'));
-  const more = (await step('S3', 'lay out the sample crossword', 60000, () => extraPages(width, height, fonts), v => v.length)) ?? [];
+  const more = (await step('S3', 'lay out the sample crossword', 60000, () => samplePages(width, height, fonts), v => v.facts))?.pages ?? [];
   for (let i = 0; i < more.length; i++) {
     const n = i + 1;
     const png = `${folder}/inkcross-test-${name}-${n + 1}.png`;

@@ -394,6 +394,8 @@ Build in this order and measure each on the owner's own writing:
 3. **Combination:** blend model and calibration scores.
 4. **Second opinion:** if confidence is low, call `recognizeElements` on the whole word, and use it only when the result has the right number of letters.
 
+**Baseline before Gate 1 (measured 26 December 2026, off the device):** on the capitals of 60 writers in the public UJI Pen Characters set, with one sample of each letter from the writer, 95.8% were read correctly and 1.2% were confidently wrong. Adding samples from ten other writers gave 96.8% and 0.5%. The settings were tuned on the same set, so expect a little less. The set is not in the repository. The spike runs the same reader on the owner's own letters, which is what counts.
+
 **Honest checking (hard rule):** never pass the solution to the recogniser, and never use it to break ties. That would mark wrong answers right. When unsure, show a small "?" and let the user confirm the letter in the plugin view. Confirmed letters become calibration samples.
 
 **Targets:** at least 97% of clearly written letters read correctly after calibration, fewer than 1 in 100 confidently wrong, and a full first Check of a 15×15 in under 8 seconds. Adjust after Gate 1 if the measurements say otherwise.

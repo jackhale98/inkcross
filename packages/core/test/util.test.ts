@@ -1,5 +1,5 @@
 import { createHash } from 'crypto';
-import { latin1Decode, utf8Decode, utf8Encode } from '../src/util/bytes';
+import { base64Decode, latin1Decode, utf8Decode, utf8Encode } from '../src/util/bytes';
 import { sha256Hex } from '../src/util/sha256';
 
 test('sha256 agrees with Node for every length around the block boundary', () => {
@@ -23,4 +23,15 @@ test('malformed utf8 is reported rather than patched up', () => {
 
 test('latin1 reads Windows-1252 punctuation', () => {
   expect(latin1Decode(Uint8Array.from([0x93, 0x48, 0x69, 0x94, 0x20, 0x96, 0x20, 0xe9]))).toBe('“Hi” – é');
+});
+
+test('base64 is decoded, with or without line breaks and padding', () => {
+  const bytes = Uint8Array.from({ length: 256 }, (_, i) => i);
+  for (const length of [0, 1, 2, 3, 100, 256]) {
+    const part = bytes.subarray(0, length);
+    const text = Buffer.from(part).toString('base64');
+    expect(base64Decode(text)).toEqual(Uint8Array.from(part));
+    expect(base64Decode(text.replace(/(.{20})/g, '$1\n').replace(/=/g, ''))).toEqual(Uint8Array.from(part));
+  }
+  expect(() => base64Decode('not base64!')).toThrow('not base64');
 });
