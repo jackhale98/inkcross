@@ -1,0 +1,15 @@
+node_modules/
+build/
+dist/
+coverage/
+.DS_Store
+*.log
+local.properties
+.idea/
+.gradle/
+.cxx/
+.kotlin/
+
+# The owner's handwriting and device exports stay out of the repository (PLAN.md section 10).
+private/
+spike-*.json

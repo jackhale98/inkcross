@@ -1,0 +1,16 @@
+{
+  "name": "InkCross Spike",
+  "desc": "Measures what this tablet's plugin system can do, for the InkCross crossword app. It creates its own test note, downloads one small file and saves its results in Document/Crosswords/Debug.",
+  "author": "InkCross",
+  "iconPath": "assets/icon.png",
+  "versionName": "0.1.0",
+  "versionCode": "1",
+  "pluginID": "n3yaz92x5vtqohta",
+  "pluginKey": "InkCrossSpike",
+  "jsMainPath": "index",
+  "uses-permissions": [
+    "plugin.permission.FILE:READ",
+    "plugin.permission.FILE:WRITE",
+    "plugin.permission.INTERNET"
+  ]
+}

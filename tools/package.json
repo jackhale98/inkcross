@@ -1,0 +1,21 @@
+{
+  "name": "inkcross-tools",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "fixtures": "tsx make-fixtures/index.ts",
+    "sample": "tsx render-sample.ts",
+    "icons": "tsx make-icons.ts"
+  },
+  "devDependencies": {
+    "@napi-rs/canvas": "1.2.1",
+    "@types/node": "18.19.130",
+    "tsx": "4.23.16",
+    "typescript": "5.0.4"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

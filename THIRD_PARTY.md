@@ -1,0 +1,15 @@
+# Third-party material
+
+## Shipped inside the plugin
+
+| What | Where | Licence |
+|---|---|---|
+| Liberation Sans, four faces, unmodified | `apps/spike/assets/fonts` | SIL Open Font License 1.1. Text in `apps/spike/assets/fonts/OFL.txt`. © 2010 Google Corporation, © 2012 Red Hat, Inc. |
+| React Native 0.79.2 and React 19.0.0 | npm | MIT, © Meta Platforms, Inc. and affiliates |
+| `sn-plugin-lib` 0.2.5 | npm | MIT |
+| `@supernote-plugin/sn-plugin-template` 1.0.13 | `apps/spike/android`, `apps/spike/buildPlugin.sh` | MIT. Our changes to the script are marked `InkCross:` |
+
+## Consulted, nothing copied
+
+- The `.puz` description in `PLAN.md`, section 6
+- [the_diary](https://github.com/valkiii/the_diary) and [SuperFun](https://github.com/AgP42/SuperFun) (MIT), for how the tablet behaves
