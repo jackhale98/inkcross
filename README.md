@@ -2,7 +2,7 @@
 
 A handwriting-first crossword app for the Supernote Nomad. The crossword is a note page: you write letters in the squares with the normal pen, and tap **Check** when you want feedback.
 
-It is at an early stage. The plugin keeps a library of crossword files, prints each one into a note, and opens that note again. **Check** is not in it yet. [PLAN.md](PLAN.md) has the whole plan.
+It is at an early stage. The plugin keeps a library of crossword files, prints each one into a note, and checks what you wrote. It reads capitals and small letters, and gets better once you have filled in its letter sheet, which takes about two minutes. [PLAN.md](PLAN.md) has the whole plan.
 
 ## Install it
 

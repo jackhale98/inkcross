@@ -23,8 +23,8 @@ export interface ReadingRules {
   lead: number;
 }
 
-/** To be set from the owner's own handwriting after Gate 1. */
-export const DEFAULT_RULES: ReadingRules = { confidence: 0.6, lead: 0.25 };
+/** Found by tools/letter-model/evaluate.py: fewer than 1 letter in 100 is read with this confidence and wrong. */
+export const DEFAULT_RULES: ReadingRules = { confidence: 0.85, lead: 0 };
 
 /** What the ink says, or null when it is not clear enough. Knows nothing of the solution. */
 export function settle(guess: LetterGuess | undefined, rules: ReadingRules = DEFAULT_RULES): string | null {
@@ -102,10 +102,12 @@ export function checkPuzzle(puzzle: Puzzle, input: CheckInput): CheckResult {
   return result;
 }
 
-/** One line for the solver. */
-export function summarize(puzzle: Puzzle, r: CheckResult): string {
+/** One line for the solver. `partly` is for a check of only some squares. */
+export function summarize(puzzle: Puzzle, r: CheckResult, partly = false): string {
+  if (partly && r.filled === 0) return 'There are no letters in your selection.';
+  if (partly && r.filled === r.right) return r.filled === 1 ? 'That letter is right.' : `All ${r.filled} letters are right.`;
   if (r.complete) return `Finished. All ${r.total} squares are right.`;
-  const filled = `${r.filled} of ${r.total} filled.`;
+  const filled = partly ? `${r.filled} ${r.filled === 1 ? 'letter' : 'letters'} checked.` : `${r.filled} of ${r.total} filled.`;
   if (puzzle.solutionState === 'locked') return `${filled} The answers are locked, so letters cannot be checked.`;
   if (puzzle.solutionState === 'none') return `${filled} This puzzle came without answers, so letters cannot be checked.`;
   if (r.filled === 0) return `${filled}`;

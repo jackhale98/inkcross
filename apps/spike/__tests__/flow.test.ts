@@ -48,7 +48,8 @@ function writeInGrids(tablet: FakeTablet, grids: GridGeometry[]) {
 }
 
 const reportFile = (tablet: FakeTablet) => {
-  const path = [...tablet.files.keys()].find(p => /Document\/Crosswords\/Debug\/spike-.*\.json$/.test(p));
+  // The newest one: its name holds the minute, and a full minute can pass during a test.
+  const path = [...tablet.files.keys()].filter(p => /Document\/Crosswords\/Debug\/spike-.*\.json$/.test(p)).pop();
   return path ? JSON.parse(tablet.files.get(path)!) : null;
 };
 const find = (r: any, name: string) => r.steps.find((s: any) => s.name.includes(name));

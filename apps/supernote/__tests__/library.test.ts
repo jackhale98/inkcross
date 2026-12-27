@@ -253,10 +253,10 @@ test('a note that is already there is never replaced or renamed', async () => {
   // The library forgets, and the note loses its code, but another note takes the very same name.
   tablet.rename(path!, `${NOTES}/x.note`);
   jest.spyOn(tablet.native, 'listFiles').mockResolvedValue([]);
-  tablet.notes.set(path!, {pages: ['mine'], ink: ['mine']});
+  tablet.notes.set(path!, {pages: ['mine'], ink: ['mine'], saved: [], layers: []});
   app.library = {...app.library, entries: app.library.entries.map(({note: _gone, ...e}) => e)};
   expect(await app.open(id)).toEqual({kind: 'opened'});
-  expect(tablet.notes.get(path!)).toEqual({pages: ['mine'], ink: ['mine']});
+  expect(tablet.notes.get(path!)).toMatchObject({pages: ['mine'], ink: ['mine']});
   expect(tablet.opened[1]).toBe(`${NOTES}/Lunch Break [${code}] 2.note`);
 });
 
@@ -336,12 +336,22 @@ test('only our own folders are ever written to', async () => {
   await app.writeReport();
   const outside = tablet.touched.filter(p => ![`${PRIVATE}/`, `${DOCS}/`, `${NOTES}/`].some(f => p.startsWith(f)));
   expect(outside).toEqual([]);
-  expect(tablet.notes.get(`${STORAGE}/Note/Shopping.note`)).toEqual({pages: ['style_white'], ink: ['milk']});
+  expect(tablet.notes.get(`${STORAGE}/Note/Shopping.note`)).toMatchObject({pages: ['style_white'], ink: ['milk'], saved: []});
 });
 
 test('calls that crash the plugin host, and calls that delete, are not in the app', () => {
-  const files = ['src/host', 'src/library', 'src/screens'].flatMap(d => readdirSync(join(__dirname, '..', d)).map(f => join(__dirname, '..', d, f)));
+  const files = ['src', 'src/check', 'src/host', 'src/library', 'src/screens'].flatMap(d =>
+    readdirSync(join(__dirname, '..', d)).filter(f => /\.tsx?$/.test(f)).map(f => join(__dirname, '..', d, f)),
+  );
+  const crash = /getExternalDirPath|getFileList|getImageList|[sS]electFile|FileSelector/;
+  const change = /deleteFile|deleteDir|removeNotePage|delete\w*Elements|modify\w*Elements|replaceElements|modifyLasso|deleteLasso|resizeLasso|clearLayerElements|deleteLayers|modifyLayers/;
+  const clears: string[] = [];
   for (const file of [...files, join(__dirname, '../App.tsx'), join(__dirname, '../index.js')]) {
-    expect(readFileSync(file, 'utf8')).not.toMatch(/getExternalDirPath|getFileList|getImageList|[sS]electFile|FileSelector|deleteFile|deleteDir|removeNotePage|deleteElements|clearLayerElements/);
+    const text = readFileSync(file, 'utf8');
+    expect(text).not.toMatch(crash);
+    clears.push(...text.split('\n').filter(line => change.test(line)));
   }
+  // The one exception, on our own layer. check.test.ts says what it may touch.
+  expect(clears).toHaveLength(1);
+  expect(clears[0]).toContain("'clear the old marks'");
 });

@@ -2,16 +2,47 @@
  * A pretend tablet: files in memory, and just enough of sn-plugin-lib and our Kotlin module to run the
  * whole app off the device. It says nothing about how a real one behaves.
  */
+import {LetterNet, type InkStroke} from '@inkcross/core';
+
 import type {FoundFile} from '../src/host/native';
 
 export const PRIVATE = '/data/user/0/com.ratta.supernote.pluginhost/files/plugins/inkcross';
 export const STORAGE = '/storage/emulated/0';
 
+/** The tests write the same letters over and over. */
+const nets: Record<string, LetterNet> = {};
+const readings = new Map<string, number[] | null>();
+
+export interface FakeElement {
+  uuid: string;
+  type: number;
+  pageNum: number;
+  layerNum: number;
+  userData?: string;
+  stroke?: {penType: number; points: {size(): Promise<number>; getRange(from: number, count: number): Promise<{x: number; y: number}[]>}};
+  geometry?: {points: {x: number; y: number}[]; penWidth: number};
+  /** For the tests: what the stroke is made of. */
+  path?: {x: number; y: number}[];
+}
+
 export interface FakeNote {
   /** What each page shows, as the text of the picture it was made from. */
   pages: string[];
   ink: string[];
+  /** As saved. What is on the screen is in `FakeTablet.screen`. */
+  saved: FakeElement[];
+  layers: {layerId: number; name: string}[];
 }
+
+const emptyNote = (pages: string[], ink: string[] = []): FakeNote => ({
+  pages,
+  ink,
+  saved: [],
+  layers: [
+    {layerId: 0, name: 'Main Layer'},
+    {layerId: -1, name: 'Background Layer'},
+  ],
+});
 
 export interface Behaviour {
   refusePermission?: boolean;
@@ -22,6 +53,8 @@ export interface Behaviour {
   /** This SDK call never answers, as when the tablet closes the plugin. */
   hangs?: string;
   refuseOpen?: boolean;
+  /** This SDK call answers with an error. */
+  fails?: string;
 }
 
 const ok = (result: unknown) => Promise.resolve({success: true, result});
@@ -36,6 +69,21 @@ export class FakeTablet {
   opened: string[] = [];
   savedNotes: (string | null)[] = [];
   viewsClosed = 0;
+  viewsOpened = 0;
+  page = 0;
+  /** The note on the screen, with what was written since it was saved. */
+  screen: FakeElement[] = [];
+  lasso: {left: number; top: number; right: number; bottom: number} | null = null;
+  said: string[] = [];
+  boxes: string[] = [];
+  /** How the next message boxes are answered. */
+  answers: boolean[] = [];
+  /** Every SDK call about the page, in order. */
+  calls: string[] = [];
+  /** Runs just before a call, as when somebody writes at that moment. */
+  during: ((call: string) => void) | null = null;
+  penUp: ((elements: unknown) => void) | null = null;
+  private serial = 0;
   /** Every path that was written, renamed or deleted, by us or for us. */
   touched: string[] = [];
   private clock = 1;
@@ -43,7 +91,7 @@ export class FakeTablet {
 
   constructor(public how: Behaviour = {}) {
     ['regular', 'bold', 'italic', 'bolditalic'].forEach(f => this.put(`${PRIVATE}/raw/assets_fonts_archivonarrow${f}.ttf`, 'font'));
-    this.notes.set(this.current!, {pages: ['style_white'], ink: ['milk']});
+    this.notes.set(this.current!, emptyNote(['style_white'], ['milk']));
   }
 
   put(path: string, text: string, modified = this.clock++) {
@@ -58,6 +106,47 @@ export class FakeTablet {
   under(folder: string) {
     return [...this.files.keys(), ...this.notes.keys()].filter(p => p.startsWith(`${folder}/`)).sort();
   }
+  /** Somebody writes on the open note. */
+  write(strokes: InkStroke[], {layer = 0, penType = 10} = {}) {
+    for (const {points} of strokes) {
+      const path = points.map(p => ({x: p.x, y: p.y}));
+      this.screen.push({
+        uuid: `u${++this.serial}`,
+        type: 0,
+        pageNum: this.page,
+        layerNum: layer,
+        path,
+        stroke: {penType, points: {size: async () => path.length, getRange: async (from, count) => path.slice(from, from + count)}},
+      });
+    }
+    this.penUp?.([]);
+  }
+  erase(which: (e: FakeElement) => boolean) {
+    this.screen = this.screen.filter(e => !which(e));
+  }
+  /** Everything the owner wrote on the open note, as text to compare. */
+  handwriting(from: FakeElement[] = this.screen) {
+    return from.filter(e => e.type === 0).map(e => `${e.pageNum}|${e.layerNum}|${JSON.stringify(e.path)}`);
+  }
+  marks() {
+    return this.screen.filter(e => e.type === 700);
+  }
+  /** One call about the page. What the owner does in the meantime happens first. */
+  private touch = async (name: string, run: () => unknown): Promise<unknown> => {
+    this.calls.push(name);
+    this.during?.(name);
+    if (this.how.hangs === name) {
+      return new Promise(() => undefined);
+    }
+    return this.how.fails === name ? no(900, `${name} failed`) : ok(await run());
+  };
+  private onScreen(path: string) {
+    if (path !== this.current) {
+      throw new Error('another note is open');
+    }
+    return this.notes.get(path)!;
+  }
+
   rename(from: string, to: string) {
     const n = this.notes.get(from)!;
     this.notes.delete(from);
@@ -65,7 +154,7 @@ export class FakeTablet {
   }
 
   private exists = (path: string) => this.files.has(path) || this.notes.has(path) || this.under(path).length > 0;
-  private write(path: string, text: string) {
+  private writeFile(path: string, text: string) {
     if (path.startsWith(STORAGE) && !this.granted) {
       throw new Error('EACCES');
     }
@@ -74,7 +163,7 @@ export class FakeTablet {
   }
 
   native = {
-    API: 2,
+    API: 3,
     exists: async (path: string) => this.exists(path),
     readText: async (path: string) => {
       if (path.startsWith(STORAGE) && !this.granted) {
@@ -90,7 +179,7 @@ export class FakeTablet {
       return text;
     },
     writeText: async (path: string, text: string) => {
-      this.write(path, text);
+      this.writeFile(path, text);
       return text.length;
     },
     appendText: async (path: string, text: string) => {
@@ -115,11 +204,26 @@ export class FakeTablet {
       return old.length;
     },
     renderPng: async (page: string, fonts: string, path: string) => {
-      this.write(path, `png:${JSON.parse(page).items.length}:${path}`);
+      this.writeFile(path, `png:${JSON.parse(page).items.length}:${path}`);
       return {fontProblems: Object.values(JSON.parse(fonts)).includes('') ? 'missing' : ''};
     },
     measureText: async (texts: string[], size: number) => texts.map(t => t.length * size * 0.4),
     compareImages: async (a: string, b: string) => ({sameSize: true, fractionOver64: this.text(a) === this.text(b) ? 0 : 0.2}),
+    readLetters: async (net: string, letters: number[][][]) => {
+      const run = (nets[net] ??= new LetterNet(net));
+      return letters.map(strokes => {
+        const key = JSON.stringify(strokes);
+        if (!readings.has(key)) {
+          const read = run.read(strokes.map((xy, i) => ({id: `${i}`, points: xy.flatMap((x, k) => (k % 2 ? [] : [{x, y: xy[k + 1]!}]))})));
+          readings.set(key, read && [...read.scores, ...read.feature]);
+        }
+        return readings.get(key) ?? null;
+      });
+    },
+    toast: async (message: string) => {
+      this.said.push(message);
+      return true;
+    },
     deviceInfo: async () => ({model: 'Pretend'}),
     /** Short waits end at once. A time limit only runs out when a test says so. */
     delay: (ms: number) => (ms < 1000 ? Promise.resolve(true) : new Promise<boolean>(resolve => this.waiting.add(() => resolve(true)))),
@@ -143,7 +247,13 @@ export class FakeTablet {
     PluginManager: {
       init: () => undefined,
       registerButton: async () => true,
+      registerButtonListener: () => undefined,
+      registerEventListener: () => undefined,
       registerPluginLifeListener: () => undefined,
+      showPluginView: async () => {
+        this.viewsOpened++;
+        return true;
+      },
       getPluginDirPath: async () => PRIVATE,
       getDeviceType: async () => 4,
       hasPermission: async () => (this.granted ? 2 : 0),
@@ -157,12 +267,42 @@ export class FakeTablet {
         return true;
       },
     },
-    PluginCommAPI: {getCurrentFilePath: () => ok(this.current)},
-    PluginNoteAPI: {
-      saveCurrentNote: () => {
-        this.savedNotes.push(this.current);
-        return ok(true);
+    NativeUIUtils: {
+      showRattaDialog: async (message: string) => {
+        this.boxes.push(message);
+        return this.answers.shift() ?? false;
       },
+    },
+    PluginCommAPI: {
+      getCurrentFilePath: () => ok(this.current),
+      getCurrentPageNum: () => ok(this.page),
+      createElement: (type: number) => ok({uuid: `m${++this.serial}`, type}),
+      /** Goes on the screen, and into the file only when the note is saved. */
+      insertPageElements: (elements: FakeElement[], page: number, layer: number) =>
+        this.touch('insertPageElements', () => {
+          if (!this.notes.get(this.current!)!.layers.some(l => l.layerId === layer)) {
+            throw new Error('no such layer');
+          }
+          this.screen.push(...elements.map(e => ({...e, pageNum: page, layerNum: layer})));
+          return true;
+        }),
+      /** Whatever was not saved is lost, as on the real one. */
+      reloadFile: () =>
+        this.touch('reloadFile', () => {
+          this.screen = [...this.notes.get(this.current!)!.saved];
+          return true;
+        }),
+      getLassoRect: () => this.touch('getLassoRect', () => this.lasso),
+      setLassoBoxState: () => this.touch('setLassoBoxState', () => true),
+      clearElementCache: () => undefined,
+    },
+    PluginNoteAPI: {
+      saveCurrentNote: () =>
+        this.touch('saveCurrentNote', () => {
+          this.savedNotes.push(this.current);
+          this.notes.get(this.current!)!.saved = [...this.screen];
+          return true;
+        }),
     },
     FileUtils: {
       makeDir: async () => true,
@@ -173,6 +313,24 @@ export class FakeTablet {
       },
     },
     PluginFileAPI: {
+      getElements: (page: number, path: string) => this.touch('getElements', () => this.onScreen(path).saved.filter(e => e.pageNum === page)),
+      getLayers: (path: string) => this.touch('getLayers', () => this.onScreen(path).layers),
+      insertLayer: (path: string, _page: number, layer: {layerId: number; name: string}) =>
+        this.touch('insertLayer', () => {
+          const {layers} = this.onScreen(path);
+          if (layers.some(l => l.layerId === layer.layerId)) {
+            throw new Error('[805] this layer exists');
+          }
+          layers.push(layer);
+          return true;
+        }),
+      /** Changes the file and not the screen. Saving before reloading would bring everything back. */
+      clearLayerElements: (path: string, page: number, layer: number) =>
+        this.touch('clearLayerElements', () => {
+          const n = this.onScreen(path);
+          n.saved = n.saved.filter(e => e.pageNum !== page || e.layerNum !== layer);
+          return true;
+        }),
       getPageSize: () => ok({width: 1404, height: 1872}),
       createNote: (p: {notePath: string; template: string}) =>
         this.call('createNote', async () => {
@@ -181,7 +339,7 @@ export class FakeTablet {
             return no(106, 'template refused');
           }
           this.touched.push(p.notePath);
-          this.notes.set(p.notePath, {pages: [shows], ink: []});
+          this.notes.set(p.notePath, emptyNote([shows]));
           return ok(true);
         }),
       insertNotePage: (p: {notePath: string; page: number; template: string}) =>
@@ -200,6 +358,8 @@ export class FakeTablet {
         }
         this.opened.push(path);
         this.current = path;
+        this.page = 0;
+        this.screen = [...this.notes.get(path)!.saved];
         return ok(true);
       },
     },

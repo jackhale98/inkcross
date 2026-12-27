@@ -10,6 +10,12 @@ export interface InkStroke {
   points: InkPoint[];
 }
 
+/** A letter somebody wrote, and which letter it is. */
+export interface LetterSample {
+  letter: string;
+  strokes: InkStroke[];
+}
+
 export interface LetterGuess {
   /** Best first, A–Z only, confidences sum to at most 1. */
   candidates: { letter: string; confidence: number }[];

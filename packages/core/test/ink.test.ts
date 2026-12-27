@@ -1,4 +1,4 @@
-import { assignStrokes, cellBox, inkKey, isWriting, NearestSampleRecognizer, settle, toPagePixels, type GridGeometry, type InkStroke, type LetterSample } from '../src';
+import { assignStrokes, cellBox, inkKey, isWriting, NEAREST_RULES, NearestSampleRecognizer, settle, toPagePixels, type GridGeometry, type InkStroke, type LetterSample } from '../src';
 import { LETTERS, random, scribble } from './helpers';
 
 const grid: GridGeometry = { page: 0, originX: 40, originY: 90, cell: 70, rows: 5, cols: 5 };
@@ -107,7 +107,7 @@ describe('the baseline recogniser', () => {
     for (const t of tests) {
       const guess = reader.read(t.strokes);
       if (guess.candidates[0]?.letter === t.letter) right++;
-      const said = settle(guess);
+      const said = settle(guess, NEAREST_RULES);
       if (said !== null && said !== t.letter) boldlyWrong++;
     }
     expect(right / tests.length).toBeGreaterThan(0.97);
@@ -142,7 +142,7 @@ describe('the baseline recogniser', () => {
     const reader = new NearestSampleRecognizer(samples(1, 3));
     const rnd = random(9);
     const scrawl: InkStroke = { id: 'x', points: Array.from({ length: 80 }, () => ({ x: rnd() * 60, y: rnd() * 60 })) };
-    expect(settle(reader.read([scrawl]))).toBeNull();
+    expect(settle(reader.read([scrawl]), NEAREST_RULES)).toBeNull();
   });
 
   test('without samples, or without a shape, it says nothing', () => {

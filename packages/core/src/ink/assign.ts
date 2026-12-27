@@ -135,6 +135,9 @@ export function assignStrokes(strokes: InkStroke[], grid: GridGeometry, isBlock:
   return { cells, ignored };
 }
 
+/** A rest of the pen, too small to be a letter. */
+export const isDot = (strokes: InkStroke[], grid: GridGeometry): boolean => strokes.every(s => extent(s) < grid.cell * 0.12);
+
 /** Smallest distance between two strokes. */
 export function gapBetween(a: InkPoint[], b: InkPoint[]): number {
   let best = Infinity;

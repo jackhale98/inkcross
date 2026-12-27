@@ -46,7 +46,7 @@ class InkCrossNativeModule(private val context: ReactApplicationContext) :
    * The tablet can keep the old native code in memory after an update. JavaScript compares this number with
    * the one it was written for. Raise it whenever a method is added or changed.
    */
-  override fun getConstants(): Map<String, Any> = mapOf("API" to 2)
+  override fun getConstants(): Map<String, Any> = mapOf("API" to 3)
 
   override fun invalidate() {
     worker.shutdown()
@@ -54,6 +54,34 @@ class InkCrossNativeModule(private val context: ReactApplicationContext) :
     clock.shutdownNow()
     super.invalidate()
   }
+
+  private var letterNet: Pair<String, LetterNet>? = null
+
+  /**
+   * Runs the letter network on many letters. `net` is the network itself, in base64. Each letter is a list of
+   * strokes, and each stroke is x, y, x, y, … The answer for each is its scores and then its features, or
+   * null for a dot.
+   */
+  @ReactMethod
+  fun readLetters(net: String, letters: ReadableArray, promise: Promise) =
+      work(promise) {
+        val reader =
+            letterNet?.takeIf { it.first == net }?.second
+                ?: LetterNet(Base64.decode(net, Base64.DEFAULT)).also { letterNet = net to it }
+        Arguments.createArray().apply {
+          for (i in 0 until letters.size()) {
+            val strokes = letters.getArray(i)!!
+            val ink =
+                List(strokes.size()) { s ->
+                  val points = strokes.getArray(s)!!
+                  FloatArray(points.size()) { points.getDouble(it).toFloat() }
+                }
+            val answer = reader.read(ink)
+            if (answer == null) pushNull()
+            else pushArray(Arguments.createArray().apply { for (v in answer) pushDouble(v.toDouble()) })
+          }
+        }
+      }
 
   private fun work(promise: Promise, on: java.util.concurrent.Executor = worker, block: () -> Any?) {
     try {

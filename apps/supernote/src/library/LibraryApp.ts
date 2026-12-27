@@ -1,10 +1,27 @@
-import {codeInName, emptyLibrary, findEntry, LayoutError, noteCode, noteName, setNote, addEntry, type Library, type NoteRef} from '@inkcross/core';
+import {
+  addEntry,
+  codeInName,
+  emptyLibrary,
+  findEntry,
+  LayoutError,
+  noteCode,
+  noteName,
+  patchEntry,
+  samplesFor,
+  setNote,
+  type LetterSample,
+  type Library,
+  type LibraryEntry,
+  type NoteRef,
+  type Puzzle,
+} from '@inkcross/core';
 
 import {errorText} from '../host/errors';
 import {note, openLog, readLog, step, stoppedDuring} from '../host/log';
 import {nativeModule} from '../host/native';
 import type {NoteHost} from '../host/NoteHost';
 import {importFiles, importMessage, readPuzzleFile} from './importer';
+import {Letters} from './letters';
 import {COPY, NOTES, REPORT, shown} from './paths';
 import {Printer, SmallSquares} from './printer';
 import {SAMPLES} from './samples';
@@ -30,7 +47,10 @@ export class LibraryApp {
   library: Library = emptyLibrary();
   private store: Store | null = null;
   private printer: Printer | null = null;
+  private hand: Letters | null = null;
   private dir = '';
+  /** Set by the screen that is showing, to hear of changes it did not ask for. */
+  changed: () => void = () => undefined;
 
   constructor(private readonly host: NoteHost, readonly version: string, private readonly now: () => Date = () => new Date()) {}
 
@@ -40,7 +60,7 @@ export class LibraryApp {
    * The tablet can make the screens again while a print is running, and the new ones know nothing of it.
    * So everything waits its turn here, and not only on the screen.
    */
-  private inTurn<T>(run: () => Promise<T>): Promise<T> {
+  inTurn<T>(run: () => Promise<T>): Promise<T> {
     const next = this.last.then(run);
     this.last = next.catch(() => undefined);
     return next;
@@ -52,6 +72,10 @@ export class LibraryApp {
   addSamples = (): Promise<string[]> => this.inTurn(() => this.addSamplesNow());
   /** Opens the puzzle's note, printing it first if there is none. */
   open = (id: string, choices: OpenChoices = {}): Promise<OpenResult> => this.inTurn(() => this.openNow(id, choices));
+  openSheet = (): Promise<OpenResult> => this.inTurn(() => this.openSheetNow());
+  forgetLetters = (): Promise<string[]> => this.inTurn(() => this.forgetLettersNow());
+  /** After a check, when nobody is waiting. */
+  backUp = (): Promise<void> => this.inTurn(async () => ((await this.host.mayUseFiles()) ? this.bringBack().then(() => this.copyQuietly()) : undefined));
   /** On request, so this one says how it went. */
   writeCopy = (): Promise<string[]> => this.inTurn(() => this.writeCopyNow());
   /** For sending back when something goes wrong. Holds no titles, no note names and no handwriting. */
@@ -68,6 +92,9 @@ export class LibraryApp {
     const saved = await store.load();
     this.library = saved ?? emptyLibrary();
     this.printer = new Printer(this.host, this.dir);
+    const hand = new Letters(`${this.dir}/library`, COPY);
+    await hand.load();
+    this.hand = hand;
     this.store = store;
     const lines: string[] = [];
     if (await this.host.mayUseFiles().catch(() => false)) {
@@ -87,9 +114,83 @@ export class LibraryApp {
     return {store: this.store, printer: this.printer};
   }
 
+  get letters(): Letters {
+    if (!this.hand) {
+      throw new Error('InkCross has not finished starting.');
+    }
+    return this.hand;
+  }
+  samples = (): LetterSample[] => samplesFor(this.letters.known);
+  mayUseFiles = (): Promise<boolean> => this.host.mayUseFiles().catch(() => false);
+
+  // What Check needs. It holds the turn while it uses these.
+  puzzle = (id: string): Promise<Puzzle | null> => this.parts().store.readPuzzle(id);
+  async patch(id: string, change: Partial<LibraryEntry>): Promise<void> {
+    this.library = patchEntry(this.library, id, change);
+    await this.parts().store.save(this.library);
+  }
+  /** Where the squares are in a note that lost its record. */
+  async findGrid(entry: LibraryEntry, path: string): Promise<NoteRef['print']> {
+    const puzzle = await this.puzzle(entry.id);
+    const print = puzzle ? await this.parts().printer.findGrid(puzzle, path) : undefined;
+    if (print) {
+      const at = this.now().toISOString();
+      await this.patch(entry.id, {note: {printedAt: at, openedAt: at, ...entry.note, path, print}});
+    }
+    return print;
+  }
+
+  private async openSheetNow(): Promise<OpenResult> {
+    const {printer} = this.parts();
+    if (!(await this.host.askToUseFiles())) {
+      return {kind: 'trouble', lines: [NEEDS_FILES]};
+    }
+    let {sheet} = this.letters;
+    let printed = false;
+    try {
+      await printer.settle().catch(e => note(`an unfinished note is in the way: ${errorText(e)}`));
+      if (sheet && !(await nativeModule().exists(sheet.path))) {
+        const {code} = sheet;
+        const files = await step('look for the sheet', 30000, () => nativeModule().listFiles(NOTES, 10, ['.note'], 50000));
+        const found = files.find(f => f.name.includes(code));
+        sheet = found && {...sheet, path: found.path};
+      }
+      if (!sheet) {
+        sheet = await printer.printSheet(`abc-${this.now().getTime().toString(36)}`);
+        printed = true;
+      }
+      await this.letters.setSheet(sheet);
+    } catch (e) {
+      return {kind: 'trouble', lines: ['The letter sheet could not be made.', errorText(e)]};
+    }
+    return this.show(sheet.path, printed);
+  }
+
+  private async show(path: string, justMade: boolean): Promise<OpenResult> {
+    try {
+      await this.host.openNote(path, 0, justMade);
+      return {kind: 'opened'};
+    } catch (e) {
+      return {kind: 'trouble', lines: ['The tablet would not open the note. Open it yourself:', shown(path), errorText(e)]};
+    }
+  }
+
+  private async forgetLettersNow(): Promise<string[]> {
+    if (!(await this.host.askToUseFiles())) {
+      return [NEEDS_FILES];
+    }
+    try {
+      await this.letters.forget();
+      return ['InkCross forgot your letters.'];
+    } catch (e) {
+      return ['The letters could not be removed everywhere.', errorText(e)];
+    }
+  }
+
   /** What an earlier install left in Document/Crosswords/Backup. Needs permission, so it may run late. */
   private async bringBack(): Promise<string[]> {
     try {
+      await this.letters.merge();
       const {library, back} = await this.parts().store.mergeCopy(this.library);
       this.library = library;
       return back ? [`Brought back ${back === 1 ? '1 puzzle' : `${back} puzzles`} from the copy in ${shown(COPY)}.`] : [];
@@ -103,6 +204,7 @@ export class LibraryApp {
   private async copyQuietly(): Promise<void> {
     await this.parts()
       .store.writeCopy(this.library)
+      .then(() => this.letters.writeCopy())
       .catch(e => note(`the copy could not be written: ${errorText(e)}`));
   }
 
@@ -187,12 +289,7 @@ export class LibraryApp {
       }
       return {kind: 'trouble', lines: ['The note could not be made.', errorText(e)]};
     }
-    try {
-      await this.host.openNote(ref.path, 0, printed);
-      return {kind: 'opened'};
-    } catch (e) {
-      return {kind: 'trouble', lines: ['The tablet would not open the note. Open it yourself:', shown(ref.path), errorText(e)]};
-    }
+    return this.show(ref.path, printed);
   }
 
   private async writeCopyNow(): Promise<string[]> {
@@ -202,6 +299,7 @@ export class LibraryApp {
     await this.bringBack();
     try {
       const n = await this.parts().store.writeCopy(this.library);
+      await this.letters.writeCopy();
       return [`Copied ${n === 1 ? '1 puzzle' : `${n} puzzles`} to ${shown(COPY)}.`];
     } catch (e) {
       return ['The copy could not be written.', errorText(e)];

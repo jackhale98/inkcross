@@ -147,6 +147,9 @@ inkcross/
 | 42 | `createNote` takes a picture from the plugin's private folder, so nothing needs to be left in `Document`. At Gate 1 the pictures were in `Document`. Printing worked at Gate 2, but we did not learn which folder it used. | ASSUMED | The first print compares the page with the picture. If it differs, printing uses `Document/Crosswords/Pages` from then on. |
 | 43 | The tablet's page number covers the bottom of the page. It hid print that ended 30 px from the edge. | GATE 2 | Print nothing in the bottom 100 px of any page. 100 is a guess, copied from the top. |
 | 44 | A library in the plugin view, one note for each puzzle, and reopening that note with its ink all work on the Nomad, also after a restart. | GATE 2 (versionCode 1) | The approach works. |
+| 45 | A button registered with type 2 and `editDataTypes: [0]` shows up in the lasso toolbar, and `getLassoRect` then gives the selection in page pixels. | DOC, ASSUMED on the Nomad | **Check these** picks the squares whose middle is in that box. |
+| 46 | `showRattaDialog` answers true for the right button. At Gate 1 it answered true twice, but not which button was pressed. | ASSUMED | The right button is **Go through them**. If the left one also says true, the review opens when it should not. |
+| 47 | `clearLayerElements` changes the saved file and not the screen, and `reloadFile` shows the file and drops what was not saved. | FIELD, fits GATE 1 | Always save right before a reload, and reload between clearing and the next save. The pretend tablet in the tests behaves this way. A stroke that ends between that save and the reload is lost, and a plugin cannot prevent it. So Check asks for the pen to stay up, and does not touch the page at all if a pen was used since it started. |
 
 ---
 
@@ -216,17 +219,21 @@ export interface LetterRecognizer {
 ```ts
 // apps/supernote/src/host/NoteHost.ts
 import type { InkStroke } from '@inkcross/core';
-/** The only door to sn-plugin-lib. The rest is in the file. Phase 4 adds the parts about ink and marks. */
+/** The only doors to sn-plugin-lib. The rest is in src/host/NoteHost.ts and src/host/PageHost.ts. */
 export interface NoteHost {
-  currentPage(): Promise<{ path: string; page: number; width: number; height: number }>;
   createNote(path: string, pagePngs: string[]): Promise<void>;
   openNote(path: string, page: number, justMade: boolean): Promise<void>;
-  /** Saves the note first, which clears the user's undo history. Only on Check. */
-  readInk(path: string, page: number): Promise<InkStroke[]>;
-  nativeRecognize(strokeIds: string[]): Promise<string>;
-  drawMarks(path: string, page: number, marks: { x: number; y: number; size: number; kind: 'wrong' | 'unsure' }[]): Promise<void>;
-  clearMarks(path: string, page: number): Promise<void>;
-  tell(message: string): Promise<void>;
+}
+/** For Check. Nothing here can change or remove handwriting. */
+export interface PageHost {
+  openPage(): Promise<{ path: string; page: number } | null>;
+  /** How often the pen was lifted. Shows whether somebody wrote during a check. */
+  penCount(): number;
+  /** Clears the user's undo history. Only on Check. */
+  save(): Promise<void>;
+  read(path: string, page: number): Promise<{ strokes: PageStroke[]; inTheWay: boolean }>;
+  /** Replaces our own marks, on our own layer. Says false, and changes nothing, if the pen was used since. */
+  showMarks(path: string, page: number, marks: MarkPoint[][], pens: number): Promise<boolean>;
 }
 ```
 
@@ -429,6 +436,16 @@ Build in this order and measure each on the owner's own writing:
 
 **Confirmed by the owner on 27 December 2026:** go on with steps 2 and 3, trained on UJI Pen Characters (CC BY 4.0, credit needed) rather than EMNIST, because it holds pen strokes like ours and not pictures. Run the network in the Kotlin module on the tablet, and in TypeScript in the PWA. Keep step 4 for whole words only.
 
+**Built in Phase 4 (27 December 2026):**
+
+- The network is in `tools/letter-model`: 64 points along the ink become a 16×16 picture with six channels (ink, four directions, and where strokes begin and end), then three small convolutions and two dense layers. It has about 42,000 weights, takes 44 kB in the app, and needs about 760,000 multiply-adds a letter. That is over the 500,000 above, but it runs in Kotlin.
+- It tells apart 26 capitals, the 18 small letters that look different, and ink that is no letter. A small letter counts only once the owner's own samples show that they write it small.
+- The owner's samples are compared by the network's last 96 numbers, not by a second matcher. Each pulls towards its letter, the more so the closer it is.
+- Tested on 60 writers, each left out of the training of the network that read them: with one sample of each letter, 98.7% of capitals right and 0.54% sure and wrong. Small letters: 97.1% and 0.99%. Without samples, capitals: 96.8% and 0.35%, with 11% unsure. The full table is in `tools/letter-model/README.md`.
+- The owner's 75 letters from Gate 1, never used for training or tuning, read by the final network and replayed through the whole of Check: 73 right. One of the two misses is a C that a person would read as an L.
+- **Teaching is for everyone, at the owner's request.** InkCross prints a letter sheet into a note, and Check on that note learns from it. Slips are marked and left out. Letters confirmed in puzzles teach it too. The tablet does not train the network: it only keeps samples and compares.
+- **Step 4, the second opinion of `recognizeElements`, is left out for now.** That reader knows words. It would turn a wrong letter into the right one whenever that makes a word, which is what honest checking forbids. It would also cost half a second a word. Look at it again only if Gate 3 shows too many "?".
+
 **Honest checking (hard rule):** never pass the solution to the recogniser, and never use it to break ties. That would mark wrong answers right. When unsure, show a small "?" and let the user confirm the letter in the plugin view. Confirmed letters become calibration samples.
 
 **Targets:** at least 97% of clearly written letters read correctly after calibration, fewer than 1 in 100 confidently wrong, and a full first Check of a 15×15 in under 8 seconds. Adjust after Gate 1 if the measurements say otherwise.
@@ -529,7 +546,9 @@ Then update section 3, write `docs/gate-1.md` with the measurements and decision
 - Completion message once every square is right. Lasso button **Check these** for a selection.
 - Release native element data afterwards with `clearElementCache`.
 
-**Done when:** replay tests on the owner's exported strokes meet the section 8 targets, and no code path edits or deletes the user's strokes. **Gate 3: the owner solves one full puzzle.**
+- *Added at the owner's request:* a letter sheet for teaching any user's handwriting, and a screen to go through unsure and wrong squares, both moved here from Phase 6
+
+**Done when:** replay tests on the owner's exported strokes meet the section 8 targets, and no code path edits or deletes the user's strokes. **Gate 3: the owner solves one full puzzle.** Built on 27 December 2026 as versionCode 3, and waiting for Gate 3.
 
 ### Phase 5: Downloads
 
@@ -543,7 +562,6 @@ Then update section 3, write `docs/gate-1.md` with the measurements and decision
 ### Phase 6: Polish
 
 - Reveal letter, word or grid, recorded as assisted in statistics
-- Calibration sheet and a "confirm unsure letters" screen
 - Solve time from pen activity, with gaps over two minutes excluded, since timers are unreliable
 - Statistics by size and weekday. Streaks are optional and off by default.
 - Settings: layout style, clue text size, marks on or off, sources
@@ -585,7 +603,7 @@ Keep the owner's handwriting samples out of a public repository unless they agre
 
 | Risk | Early sign | Response |
 |---|---|---|
-| Letters misread too often | S6 and replay results | Calibration sheet, then larger squares, then typed confirmation |
+| Letters misread too often | S6 and replay results | Letter sheet (built), then larger squares, then typed confirmation (built) |
 | Background image rejected or blurry | S2 | `Picture` element, then drawn geometry |
 | Firmware update changes behaviour | Spike results differ | Keep the spike installable, and show SDK and firmware details in Diagnostics |
 | Check feels slow | S4 timings | Skip unchanged squares, read strokes in parallel batches |

@@ -1,7 +1,20 @@
-import {charactersOf, FACES, layoutPuzzle, tableMeasurer, type FaceName, type LayoutOptions, type NoteRef, type Puzzle, type WidthTable} from '@inkcross/core';
+import {
+  charactersOf,
+  FACES,
+  layoutLetterSheet,
+  layoutPuzzle,
+  tableMeasurer,
+  type FaceName,
+  type LayoutOptions,
+  type NoteRef,
+  type PageDrawing,
+  type Puzzle,
+  type WidthTable,
+} from '@inkcross/core';
 
 import {errorText, HostError} from '../host/errors';
 import {findFonts} from '../host/fonts';
+import type {LetterSheet} from './letters';
 import {note, step, stoppedDuring} from '../host/log';
 import {nativeModule, type FontPaths} from '../host/native';
 import type {NoteHost} from '../host/NoteHost';
@@ -9,6 +22,7 @@ import {OUR_NOTES, SHARED_PAGES} from './paths';
 
 /** Characters are measured once at this size, and scaled. */
 const MEASURED_AT = 200;
+const ASCII = Array.from({length: 95}, (_, i) => String.fromCharCode(32 + i));
 
 /** The squares would be smaller than the owner has said is fine. Ask before going on. */
 export class SmallSquares extends Error {
@@ -27,9 +41,8 @@ export class Printer {
 
   constructor(private readonly host: NoteHost, private readonly dir: string) {}
 
-  private async measurer(puzzle: Puzzle): Promise<LayoutOptions['measure']> {
+  private async measurer(characters: string[]): Promise<LayoutOptions['measure']> {
     const fonts = (this.fonts ??= await findFonts(this.dir));
-    const characters = charactersOf(puzzle);
     for (const face of FACES as FaceName[]) {
       const known = (this.widths[face] ??= {});
       const fresh = characters.filter(c => known[c] === undefined);
@@ -71,11 +84,35 @@ export class Printer {
   /** Makes a note with the puzzle printed in it, and returns where it is. */
   async print(puzzle: Puzzle, name: string, code: string, smallIsFine: boolean): Promise<Pick<NoteRef, 'path' | 'print'>> {
     const size = await this.host.pageSize();
-    const measure = await this.measurer(puzzle);
+    const measure = await this.measurer(charactersOf(puzzle));
     const layout = layoutPuzzle(puzzle, {...size, measure});
     if (layout.warnings.includes('small-squares') && !smallIsFine) {
       throw new SmallSquares(layout.squareMm);
     }
+    const path = await this.make(layout.pages, name, code);
+    return {path, print: {pages: layout.pages.length, ...size, style: layout.style, grid: layout.grid}};
+  }
+
+  async printSheet(code: string): Promise<LetterSheet> {
+    const size = await this.host.pageSize();
+    const measure = await this.measurer(ASCII);
+    const {page, grid} = layoutLetterSheet({...size, measure});
+    return {code, path: await this.make([page], `InkCross letter sheet [${code}]`, code), ...size, grid};
+  }
+
+  /** For a note whose record was lost: lays the puzzle out again, and only believes it if the note looks the same. */
+  async findGrid(puzzle: Puzzle, path: string): Promise<NoteRef['print']> {
+    const size = await this.host.pageSize();
+    const measure = await this.measurer(charactersOf(puzzle));
+    const layout = layoutPuzzle(puzzle, {...size, measure});
+    const png = `${this.dir}/print/find-${Date.now()}.png`;
+    await step('draw a page', 30000, () => nativeModule().renderPng(JSON.stringify(layout.pages[0]), JSON.stringify(this.fonts), png));
+    const same = await this.host.pageShows(path, 0, png, `${this.dir}/print/seen.png`).catch(() => false);
+    return same ? {pages: layout.pages.length, ...size, style: layout.style, grid: layout.grid} : undefined;
+  }
+
+  /** Draws the pages, makes a note of them, and returns where it is. */
+  private async make(drawings: PageDrawing[], name: string, code: string): Promise<string> {
     const native = nativeModule();
     // Pictures from the last print. Its note has its own copy by now.
     await native.clearPrints(`${this.dir}/print`).catch(() => 0);
@@ -90,7 +127,7 @@ export class Printer {
       // The tablet may remember pictures by name, so ours are new each time. Shared ones would pile up.
       const tag = place === 'private' ? `${code}-${Date.now()}` : code;
       const pngs: string[] = [];
-      for (const [i, page] of layout.pages.entries()) {
+      for (const [i, page] of drawings.entries()) {
         const png = `${folder}/${tag}-${i + 1}.png`;
         const drawn = await step('draw a page', 30000, () => native.renderPng(JSON.stringify(page), JSON.stringify(this.fonts), png));
         if (drawn.fontProblems) {
@@ -116,7 +153,7 @@ export class Printer {
       if (!known) {
         await native.writeText(this.factFile, place).catch(() => 0);
       }
-      return {path, print: {pages: pngs.length, ...size, style: layout.style, grid: layout.grid}};
+      return path;
     }
     throw trouble;
   }

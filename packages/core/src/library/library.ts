@@ -30,6 +30,26 @@ export interface LibraryEntry {
   sourceId: string;
   addedAt: string;
   note?: NoteRef;
+  /** How the last Check went. */
+  progress?: Progress;
+  /** What the solver said a square holds, by square. */
+  confirmed?: Record<string, Confirmed>;
+}
+
+export interface Progress {
+  at: string;
+  total: number;
+  filled: number;
+  wrong: number;
+  unsure: number;
+  /** Every square was right. */
+  done: boolean;
+}
+
+export interface Confirmed {
+  text: string;
+  /** From `inkKey`. When the ink changes, this no longer counts. */
+  ink: string;
 }
 
 /** A puzzle file that has been read before, so that it is not read again. */
@@ -78,8 +98,20 @@ export function addEntry(library: Library, entry: LibraryEntry): Library {
   return findEntry(library, entry.id) ? library : { ...library, entries: [...library.entries, entry] };
 }
 
+export function patchEntry(library: Library, id: string, patch: Partial<LibraryEntry>): Library {
+  return { ...library, entries: library.entries.map(e => (e.id === id ? { ...e, ...patch } : e)) };
+}
+
+/** A new note is empty, so what was known about the ink in the old one goes. */
 export function setNote(library: Library, id: string, note: NoteRef): Library {
-  return { ...library, entries: library.entries.map(e => (e.id === id ? { ...e, note } : e)) };
+  const fresh = findEntry(library, id)?.note?.printedAt !== note.printedAt;
+  return patchEntry(library, id, fresh ? { note, progress: undefined, confirmed: undefined } : { note });
+}
+
+/** The puzzle this note belongs to, by its path or by the code in its name. */
+export function entryOfNote(library: Library, path: string): LibraryEntry | undefined {
+  const code = codeInName(path.slice(path.lastIndexOf('/') + 1));
+  return library.entries.find(e => e.note?.path === path) ?? (code ? library.entries.find(e => noteCode(library, e.id) === code) : undefined);
 }
 
 /** Puzzles in progress first, the last one opened on top. Then the rest, newest first. */
@@ -167,6 +199,17 @@ function readNote(v: unknown): NoteRef | undefined {
   return note;
 }
 
+function readProgress(v: unknown): Progress | undefined {
+  if (!isObject(v) || !isText(v.at) || ![v.total, v.filled, v.wrong, v.unsure].every(isWhole)) return undefined;
+  return { at: v.at, total: v.total as number, filled: v.filled as number, wrong: v.wrong as number, unsure: v.unsure as number, done: v.done === true };
+}
+
+function readConfirmed(v: unknown): Record<string, Confirmed> | undefined {
+  if (!isObject(v)) return undefined;
+  const sound = Object.entries(v).filter(([cell, c]) => /^\d{1,4}$/.test(cell) && isObject(c) && isText(c.text) && c.text !== '' && isText(c.ink));
+  return sound.length ? (Object.fromEntries(sound) as unknown as Record<string, Confirmed>) : undefined;
+}
+
 function readEntry(v: unknown): LibraryEntry | undefined {
   if (!isObject(v) || !isText(v.id) || !/^[0-9a-f]{16}$/.test(v.id) || !isSide(v.width) || !isSide(v.height)) return undefined;
   const blank = '.'.repeat(v.width * v.height);
@@ -183,6 +226,10 @@ function readEntry(v: unknown): LibraryEntry | undefined {
   if (isText(v.date) && /^\d{4}-\d\d-\d\d$/.test(v.date)) entry.date = v.date;
   const note = readNote(v.note);
   if (note) entry.note = note;
+  const progress = readProgress(v.progress);
+  if (progress) entry.progress = progress;
+  const confirmed = readConfirmed(v.confirmed);
+  if (confirmed) entry.confirmed = confirmed;
   return entry;
 }
 

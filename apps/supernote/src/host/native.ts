@@ -37,12 +37,15 @@ export interface HostNative {
   renderPng(pageJson: string, fontsJson: string, path: string): Promise<{fontProblems?: string}>;
   measureText(texts: string[], size: number, bold: boolean, italic: boolean, fontsJson: string): Promise<number[]>;
   compareImages(pathA: string, pathB: string): Promise<ImageMatch>;
+  /** For each letter, the network's scores and then its features. Null for a dot. */
+  readLetters(net: string, letters: number[][][]): Promise<(number[] | null)[]>;
+  toast(message: string): Promise<boolean>;
   deviceInfo(): Promise<Record<string, unknown>>;
   delay(ms: number): Promise<boolean>;
 }
 
 /** What the Kotlin side must at least offer. See API in InkCrossNativeModule.kt. */
-const NEEDED = 2;
+const NEEDED = 3;
 
 export function nativeModule(): HostNative {
   const found = NativeModules.InkCrossNative as HostNative | undefined;

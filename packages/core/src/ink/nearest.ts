@@ -1,13 +1,9 @@
 /**
- * The baseline recogniser: compares a letter with the owner's own samples and takes the nearest.
+ * The first recogniser, kept for the probes in apps/spike. The app uses LetterReader. This one compares a letter with the owner's own samples and takes the nearest.
  * It ignores stroke order and direction, needs no training, and runs in plain TypeScript.
  */
-import type { InkStroke, LetterGuess, LetterRecognizer } from './types';
-
-export interface LetterSample {
-  letter: string;
-  strokes: InkStroke[];
-}
+import type { ReadingRules } from '../game/check';
+import type { InkStroke, LetterGuess, LetterRecognizer, LetterSample } from './types';
 
 const POINTS = 40;
 /** The page is cut into this many zones each way for the quick first comparison. */
@@ -25,7 +21,10 @@ export interface Tuning {
   strange: number;
 }
 
-/** Set on public handwriting samples. To be set again on the owner's own after Gate 1. */
+/** When to believe this reader. */
+export const NEAREST_RULES: ReadingRules = { confidence: 0.6, lead: 0.25 };
+
+/** Set on public handwriting samples. */
 export const DEFAULT_TUNING: Tuning = { angle: 0.4, softness: 0.008, strange: 0.05 };
 
 interface Shape {

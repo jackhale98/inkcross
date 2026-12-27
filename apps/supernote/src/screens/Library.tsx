@@ -15,6 +15,14 @@ export function shortDate(iso: string, year: number): string {
   return month ? `${Number(d)} ${month}${Number(y) === year ? '' : ` ${y}`}` : '';
 }
 
+/** After a check, how much is filled in. Before that, when it was begun. */
+function howFar({note, progress}: LibraryEntry, year: number): string {
+  if (progress?.done) {
+    return `Solved ${shortDate(progress.at, year)}`;
+  }
+  return progress ? `${progress.filled} of ${progress.total}` : `Started ${shortDate(note!.printedAt, year)}`;
+}
+
 function Row({entry, year, onOpen}: {entry: LibraryEntry; year: number; onOpen: (e: LibraryEntry) => void}) {
   const about = [entry.author, `${entry.width}×${entry.height}`, entry.date && shortDate(entry.date, year)].filter(Boolean).join('  ·  ');
   return (
@@ -28,7 +36,7 @@ function Row({entry, year, onOpen}: {entry: LibraryEntry; year: number; onOpen: 
           {about}
         </Text>
       </View>
-      {entry.note && <Text style={styles.started}>{`Started ${shortDate(entry.note.printedAt, year)}`}</Text>}
+      {entry.note && <Text style={styles.started}>{howFar(entry, year)}</Text>}
     </TouchableOpacity>
   );
 }
@@ -40,10 +48,13 @@ interface Props {
   onOpen: (entry: LibraryEntry) => void;
   onAdd: () => void;
   onSamples: () => void;
+  /** Only while InkCross does not know the owner's handwriting. */
+  onTeach?: () => void;
+  onNotNow: () => void;
 }
 
 /** Pages instead of scrolling, because e-ink cannot scroll cleanly. */
-export function Library({library, lines, year, onOpen, onAdd, onSamples}: Props) {
+export function Library({library, lines, year, onOpen, onAdd, onSamples, onTeach, onNotNow}: Props) {
   const [height, setHeight] = useState(0);
   const [wanted, setPage] = useState(0);
   const entries = useMemo(() => listed(library), [library]);
@@ -77,6 +88,17 @@ export function Library({library, lines, year, onOpen, onAdd, onSamples}: Props)
           <Lines lines={lines} />
         </View>
       )}
+      {onTeach && (
+        <View style={styles.teach}>
+          <View style={styles.offer}>
+            <Text style={styles.title}>Your handwriting</Text>
+            <Text style={styles.about}>Write the alphabet once, so that Check reads you better. It takes two minutes.</Text>
+          </View>
+          <Button label="Not now" onPress={onNotNow} />
+          <View style={styles.space} />
+          <Button main label="Teach it" onPress={onTeach} />
+        </View>
+      )}
       <View style={styles.list} onLayout={measure}>
         {height > 0 && entries.slice(page * perPage, (page + 1) * perPage).map(e => <Row key={e.id} entry={e} year={year} onOpen={onOpen} />)}
       </View>
@@ -98,6 +120,8 @@ const styles = StyleSheet.create({
   title: {fontFamily: 'serif', fontSize: mm(4), fontWeight: 'bold', color: '#000'},
   about: {fontSize: mm(2.9), color: '#333', marginTop: mm(0.6)},
   started: {fontSize: mm(2.9), color: '#000', marginLeft: mm(4)},
+  teach: {flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1, borderColor: '#000', paddingVertical: mm(3)},
+  offer: {flex: 1, marginRight: mm(4)},
   notice: {borderLeftWidth: mm(1), borderColor: '#000', paddingLeft: mm(3), marginTop: mm(4), marginBottom: mm(1)},
   pager: {flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingTop: mm(4)},
   count: {fontSize: mm(3.2), color: '#000'},

@@ -2,6 +2,7 @@ import {
   assignStrokes,
   isWriting,
   NearestSampleRecognizer,
+  NEAREST_RULES,
   settle,
   toPagePixels,
   type GridGeometry,
@@ -64,7 +65,7 @@ export function tryOwnReader(raw: RawStroke[], grids: GridGeometry[]): {scores: 
       const began = Date.now();
       const guess = reader.read(ink);
       spent += Date.now() - began;
-      const said = settle(guess);
+      const said = settle(guess, NEAREST_RULES);
       const best = guess.candidates[0];
       score.letters++;
       if (best?.letter === expected) {

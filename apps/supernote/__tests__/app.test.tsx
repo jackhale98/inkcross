@@ -2,6 +2,8 @@ import {readFileSync} from 'fs';
 import {join} from 'path';
 import {act} from 'react-test-renderer';
 
+import {cellBox} from '@inkcross/core';
+
 import {FakeTablet, STORAGE} from './fakeTablet';
 import {allText, buttons, openApp, press, settle} from './screens';
 
@@ -73,11 +75,11 @@ test('the list turns pages instead of scrolling', async () => {
 
 test('old native code asks for a restart, and trying again works after it', async () => {
   const tablet = new FakeTablet();
-  tablet.native.API = 1;
+  tablet.native.API = 2;
   const r = await openApp(tablet);
   expect(allText(r).join(' ')).toMatch(/InkCross was updated\. Restart the tablet/);
   expect(allText(r)).not.toContain('No puzzles yet');
-  tablet.native.API = 2;
+  tablet.native.API = 3;
   await press(r, 'Try again');
   expect(allText(r)).toContain('No puzzles yet');
 });
@@ -110,4 +112,68 @@ test('the copy and the report can be asked for', async () => {
   await press(r, 'More');
   await press(r, 'Save a report');
   expect(allText(r)).toContain('Document/Crosswords/InkCross report.txt');
+});
+
+test('the letter sheet is offered until it is filled in or turned down, and stays under More', async () => {
+  const tablet = new FakeTablet();
+  const r = await openApp(tablet);
+  expect(buttons(r)).not.toContain('Teach it');
+  await press(r, 'Try three samples');
+  await press(r, 'Teach it');
+  expect(tablet.opened[0]).toMatch(/InkCross letter sheet \[abc-/);
+  expect(buttons(r)).toContain('Teach it');
+  await press(r, 'Not now');
+  expect(buttons(r)).not.toContain('Teach it');
+  await press(r, 'More');
+  expect(buttons(r)).not.toContain('Forget my letters');
+  await press(r, 'Open the letter sheet');
+  expect(new Set(tablet.opened).size).toBe(1);
+  expect(buttons(await openApp(tablet))).not.toContain('Teach it');
+});
+
+test('unsure letters are gone through one by one, and what the owner says is learned', async () => {
+  const tablet = new FakeTablet();
+  const r = await openApp(tablet);
+  await press(r, 'Try three samples');
+  await press(r, /^First Page/);
+  const {app, checker}: typeof import('../src/app') = require('../src/app');
+  const entry = app.library.entries.find(e => e.title === 'First Page')!;
+  const {grid} = entry.note!.print!;
+  const white = [...entry.blocks].flatMap((b, i) => (b === '#' ? [] : [i])).slice(0, 4);
+  for (const cell of white) {
+    const box = cellBox(grid, cell);
+    // Something that is no letter.
+    tablet.write([{id: 'x', points: Array.from({length: 30}, (_, i) => ({x: box.left + (i % 2 ? 48 : 12), y: box.top + 8 + i * 1.5}))}]);
+  }
+  tablet.answers = [true];
+  await act(async () => {
+    await checker.check();
+  });
+  await settle(r);
+  expect(tablet.viewsOpened).toBe(1);
+  expect(allText(r)).toEqual(expect.arrayContaining(['First Page', '1 of 4', 'InkCross could not read this. What did you write?']));
+  await press(r, 'Q');
+  expect(allText(r)).toContain('2 of 4');
+  await press(r, 'Skip this one');
+  await press(r, 'More than one letter');
+  await press(r, 'A');
+  await press(r, 'B');
+  await press(r, 'B');
+  await press(r, 'Undo');
+  expect(allText(r)).toContain('AB');
+  await press(r, 'That is it');
+  expect(allText(r)).toContain('4 of 4');
+  const closed = tablet.viewsClosed;
+  await press(r, 'Stop here');
+  expect(tablet.viewsClosed).toBe(closed + 1);
+  expect(Object.entries(app.library.entries.find(e => e.id === entry.id)!.confirmed!).map(([cell, c]) => [Number(cell), c.text])).toEqual([[white[0], 'Q'], [white[2], 'AB']]);
+  expect(app.letters.known.samples.map(l => l.letter)).toEqual(['Q']);
+  // The page was checked again, and the list says how far the puzzle is.
+  expect(tablet.boxes).toHaveLength(2);
+  expect(allText(r)).toContain(`4 of ${[...entry.blocks].filter(b => b !== '#').length}`);
+  await press(r, 'More');
+  await press(r, 'Forget my letters');
+  await press(r, 'Forget them');
+  expect(allText(r)).toContain('InkCross forgot your letters.');
+  expect(app.letters.count).toBe(0);
 });

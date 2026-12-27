@@ -47,6 +47,7 @@ npx @react-native-community/cli init spike \
 - `packages/core` is plain TypeScript with no dependencies and no React, Node, DOM or SDK imports. Lint enforces that.
 - `packages/host-android` is the Kotlin module both plugins compile. Raise `API` in it, and `NEEDED` in `apps/supernote/src/host/native.ts`, whenever a method changes.
 - `apps/supernote` is the app. Only `src/host` may touch `sn-plugin-lib`. Its README says how the code is arranged.
+- `tools/letter-model` trains the letter network, by hand and off the tablet. Its picture-making is written three times, in Python, TypeScript and Kotlin. Change all three together. The tests compare them.
 - `apps/spike` is the Gate 1 probe plugin, kept for future probes. Both `buildPlugin.sh` files are the official script with changes marked `InkCross:`.
 - `apps/try-out` is a browser page that runs the real core. It says nothing about how the tablet behaves.
 - `.github/workflows/build.yml` checks every push. On `main` it releases the app as `build-<versionCode>`, and skips a number that is already out. So raise the number with `npm run bump:app` whenever the plugin changes.
@@ -54,7 +55,7 @@ npx @react-native-community/cli init spike \
 
 ## Where the project is
 
-Phases 0 to 2 are done, and the Gate 1 results are in `docs/gate-1.md`. The owner confirmed the letter reader, which belongs to Phase 4. Phase 3 is done: the owner confirmed it on the Nomad, see `docs/gate-2.md`. **Phase 4 is next.**
+Phases 0 to 2 are done, and the Gate 1 results are in `docs/gate-1.md`. Phase 3 is done: the owner confirmed it on the Nomad, see `docs/gate-2.md`. Phase 4 (Check, the letter reader and the letter sheet) is built, and nothing of it has run on the Nomad yet. **Stopped at Gate 3: the owner solves one full puzzle.**
 
 ## What we know, and how well
 
@@ -109,4 +110,7 @@ This is section 3 of `PLAN.md`. Change it there.
 | 42 | `createNote` takes a picture from the plugin's private folder, so nothing needs to be left in `Document`. At Gate 1 the pictures were in `Document`. Printing worked at Gate 2, but we did not learn which folder it used. | ASSUMED | The first print compares the page with the picture. If it differs, printing uses `Document/Crosswords/Pages` from then on. |
 | 43 | The tablet's page number covers the bottom of the page. It hid print that ended 30 px from the edge. | GATE 2 | Print nothing in the bottom 100 px of any page. 100 is a guess, copied from the top. |
 | 44 | A library in the plugin view, one note for each puzzle, and reopening that note with its ink all work on the Nomad, also after a restart. | GATE 2 (versionCode 1) | The approach works. |
+| 45 | A button registered with type 2 and `editDataTypes: [0]` shows up in the lasso toolbar, and `getLassoRect` then gives the selection in page pixels. | DOC, ASSUMED on the Nomad | **Check these** picks the squares whose middle is in that box. |
+| 46 | `showRattaDialog` answers true for the right button. At Gate 1 it answered true twice, but not which button was pressed. | ASSUMED | The right button is **Go through them**. If the left one also says true, the review opens when it should not. |
+| 47 | `clearLayerElements` changes the saved file and not the screen, and `reloadFile` shows the file and drops what was not saved. | FIELD, fits GATE 1 | Always save right before a reload, and reload between clearing and the next save. The pretend tablet in the tests behaves this way. A stroke that ends between that save and the reload is lost, and a plugin cannot prevent it. So Check asks for the pen to stay up, and does not touch the page at all if a pen was used since it started. |
 <!-- /copy:facts -->
