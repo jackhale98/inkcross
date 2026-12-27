@@ -313,8 +313,11 @@ Expose the first one in Settings as **Add your own source**: a name, a URL patte
 | Paste a `.puz` or `.ipuz` link | Direct fetch | Build first | On |
 | Brendan Emmett Quigley, Mon and Thu | `pageLinkSource` on `https://brendanemmettquigley.com/` | Seen 26 Dec 2026: the author's home page links a `.puz` under `/files/` | On after terms review |
 | Crosshare daily minis and puzzles by link | Month page `https://crosshare.org/dailyminis/{year}/{month}`, then `https://crosshare.org/api/puz/{id}` | Used by two open-source apps, not tested here. **Crosshare's robots rules refused our automated check, so ask its maintainers first.** | Off until they agree |
+| Kegler's Kryptics, cryptic crosswords by Ron Sweet | `pageLinkSource` on `https://kegler.gitlab.io/Block_style/`, listing every link and not only the newest | Seen 27 Dec 2026: the page links 93 `.puz` files, and `packages/core` opened the one we tried. A collection, not a daily puzzle. The bar-style page has no `.puz` files. The site states no terms beyond "Copyright © Kegler", and invites e-mail. | Off until terms review |
 | Universal, daily | `https://herbach.dnsalias.com/uc/uc{yy}{MM}{dd}.puz` | Linked by Daily Crossword Links for 25 Dec 2026. A volunteer mirror, not the publisher. | Off, labelled "mirror" |
 | Universal Sunday, Washington Post Sunday, Jonesin' | Same mirror: `uc/ucs…`, `WaPo/wp…`, `Jonesin/jz…` | Patterns seen in another app's code, not tested | Off, labelled "mirror" |
+
+**Cryptic Cru Archives is not in the list.** The owner asked for it on 27 Dec 2026, but its old home (`theworld.com/~wij/puzzles/cru/`) is gone. The copy Forkyz points to is on `archive.nytimes.com` and its puzzles are on `www.nytimes.com`, which section 1 rules out. Add it only if it turns up elsewhere, or if the owner changes that rule.
 
 Do not build scrapers for sites that need obfuscated data decoded, or that block automated tools. The open-source `xword-dl` project disabled its Wall Street Journal downloader for that reason.
 
