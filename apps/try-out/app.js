@@ -927,7 +927,7 @@
 
   // ---------- The Nomad page ----------
   const PAGE = { width: 1404, height: 1872 };
-  const PRINT = 'Arimo, "Liberation Sans", Arial, Helvetica, sans-serif';
+  const PRINT = '"Archivo Narrow", "Arial Narrow", Arial, sans-serif';
   const fontOf = (size, s = {}) => `${s.italic ? 'italic ' : ''}${s.bold ? '700 ' : ''}${size}px ${PRINT}`;
   const ruler = document.createElement('canvas').getContext('2d');
   ruler.fontKerning = 'none';

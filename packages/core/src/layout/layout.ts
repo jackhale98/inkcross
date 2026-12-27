@@ -3,6 +3,7 @@
  * to measure text, and gives back lines, rectangles and words with exact positions.
  */
 import type { Clue, Dir, Puzzle } from '../model';
+import { plainText } from '../text/clueText';
 import type { DrawItem, GridGeometry, PageDrawing } from './drawList';
 import type { MeasureText } from './measure';
 import { type Line, wrap } from './wrap';
@@ -13,8 +14,10 @@ export interface LayoutOptions {
   width: number;
   height: number;
   measure: MeasureText;
-  /** 'auto' puts minis on one page and everything else on two. */
+  /** 'auto' puts the grid and every clue on one page if they fit, so there is no turning back and forth. */
   style?: LayoutStyle | 'auto';
+  /** Kept blank at the top of every page. Left out, it is room for the tablet's own bar. */
+  topInset?: number;
 }
 
 export interface PuzzleLayout {
@@ -37,22 +40,32 @@ export class LayoutError extends Error {
 
 export const MIN_SQUARE = 60;
 export const MAX_SQUARE = 130;
+/** On clue pages, where there is room. */
 export const MIN_CLUE = 28;
-/** Below this the owner is warned before the note is made. 5.5 mm. */
-const COMFORTABLE = 65;
-/** Larger text is worth this many pixels off each square, and no more. */
-const TEXT_IS_WORTH = 3;
+/** Beside the grid. Smaller print is worth having every clue in sight. */
+export const MIN_CLUE_BESIDE = 24;
+/** 5.2 mm: the smallest square the owner tried at Gate 1, and was fine with. Below it there is a warning. */
+const COMFORTABLE = 62;
 const DPI = 300;
 
-const MARGIN = 36;
-const GAP = 28;
-const MIN_COLUMN = 240;
+const MARGIN = 30;
+/**
+ * The Nomad's bar lies over the top of a note. It hid a title at 44 to 76 pixels, and the owner's pen wrote
+ * from 93 down, so it ends somewhere between. Nothing is printed above this.
+ */
+export const TOP_BAR = 100;
+/** The title line. The grid and the clues start under it. */
+const HEADER = 44;
+const GAP = 22;
+const MIN_COLUMN = 200;
+/** How wide a column of clues may be, in letter heights. Every width is tried. */
+const COLUMN_WIDTHS = [9, 10, 11, 12, 13, 15];
 const BLACK = 0;
 const MID = 120;
 const SHADE = 222;
 
-const lineHeight = (size: number) => Math.round(size * 1.18);
-const clueGap = (size: number) => Math.round(size * 0.32);
+const lineHeight = (size: number) => Math.round(size * 1.14);
+const clueGap = (size: number) => Math.round(size * 0.24);
 
 interface Area {
   x: number;
@@ -77,7 +90,8 @@ interface Placed {
 export function layoutPuzzle(puzzle: Puzzle, options: LayoutOptions): PuzzleLayout {
   const { width, height, measure } = options;
   const innerWidth = width - 2 * MARGIN;
-  const top = MARGIN + 52;
+  const headTop = options.topInset ?? TOP_BAR;
+  const top = headTop + HEADER;
   const bottom = height - MARGIN - (puzzle.copyright ? 30 : 0);
   const largest = Math.min(MAX_SQUARE, Math.floor((innerWidth - 4) / puzzle.width), Math.floor((bottom - top - 4) / puzzle.height));
   if (largest < MIN_SQUARE) {
@@ -88,16 +102,16 @@ export function layoutPuzzle(puzzle: Puzzle, options: LayoutOptions): PuzzleLayo
   }
 
   const flow = new ClueFlow(puzzle, measure);
-  const style = options.style && options.style !== 'auto' ? options.style : puzzle.width <= 9 && puzzle.height <= 9 ? 'one-page' : 'split';
+  const style = options.style && options.style !== 'auto' ? options.style : 'one-page';
   const chosen =
-    (style === 'one-page' && fitBeside(flow, puzzle, ['across', 'down'], true, largest, top, bottom, innerWidth)) ||
-    (style !== 'large-grid' && fitBeside(flow, puzzle, ['across'], puzzle.clues.every(c => c.dir === 'across'), largest, top, bottom, innerWidth)) ||
+    (style === 'one-page' && fitBeside(flow, puzzle, ['across', 'down'], true, MIN_CLUE_BESIDE, largest, top, bottom, innerWidth)) ||
+    (style !== 'large-grid' && fitBeside(flow, puzzle, ['across'], puzzle.clues.every(c => c.dir === 'across'), MIN_CLUE, largest, top, bottom, innerWidth)) ||
     null;
 
   const warnings: PuzzleLayout['warnings'] = [];
   const cell = chosen?.cell ?? largest;
   const grid: GridGeometry = { page: 0, originX: MARGIN + 2, originY: top + 2, cell, rows: puzzle.height, cols: puzzle.width };
-  const first: DrawItem[] = [...header(puzzle, width, measure), ...gridItems(puzzle, grid, measure), ...footer(puzzle, height, width, measure)];
+  const first: DrawItem[] = [...header(puzzle, width, headTop, measure), ...gridItems(puzzle, grid, measure), ...footer(puzzle, height, width, measure)];
   if (chosen) first.push(...chosen.items);
   const pages: PageDrawing[] = [{ width, height, items: first }];
 
@@ -107,7 +121,7 @@ export function layoutPuzzle(puzzle: Puzzle, options: LayoutOptions): PuzzleLayo
   const needsNote = puzzle.notes !== '' && !(chosen && chosen.noteIncluded);
   let clueSize = size || MIN_CLUE;
   if (rest.length || needsNote) {
-    const more = cluePages(flow, puzzle, rest, needsNote, width, height, bottom, measure);
+    const more = cluePages(flow, puzzle, rest, needsNote, width, height, headTop, bottom, measure);
     pages.push(...more.pages);
     if (more.cut) warnings.push('long-clue-cut');
     if (!size) clueSize = more.size;
@@ -124,43 +138,56 @@ interface Beside {
   noteIncluded: boolean;
 }
 
-/** The largest squares that still leave room for these clues beside and below the grid. */
+/** The largest text that leaves comfortable squares, then the largest squares that leave room for that text. */
 function fitBeside(
   flow: ClueFlow,
   puzzle: Puzzle,
   dirs: Dir[],
   last: boolean,
+  smallestText: number,
   largest: number,
   top: number,
   bottom: number,
   innerWidth: number,
 ): Beside | null {
   const withNote = last && puzzle.notes !== '';
-  const largestFor = (size: number, smallest: number): Beside | null => {
-    for (let cell = largest; cell >= smallest; cell--) {
-      const placed = flow.place(dirs, withNote, size, areasAround(puzzle, cell, size, top, bottom, innerWidth), false);
-      if (placed) return { cell, size, items: placed.items, dirs, noteIncluded: withNote };
-    }
-    return null;
+  const smallest = Math.min(largest, COMFORTABLE);
+  const tryAt = (cell: number, size: number, column: number): Beside | null => {
+    const areas = areasAround(puzzle, cell, size * column, size * 3, top, bottom, innerWidth);
+    // Most tries fail, and adding up is much quicker than breaking lines.
+    if (areas.reduce((sum, a) => sum + a.w * a.h, 0) < flow.leastRoom(dirs, withNote, size)) return null;
+    const placed = flow.place(dirs, withNote, size, areas, false);
+    return placed && { cell, size, items: placed.items, dirs, noteIncluded: withNote };
   };
-  const base = largestFor(MIN_CLUE, MIN_SQUARE);
-  if (!base) return null;
-  for (const size of [36, 34, 32, 30]) {
-    const better = largestFor(size, Math.max(MIN_SQUARE, base.cell - TEXT_IS_WORTH));
-    if (better) return better;
+  for (const size of [36, 34, 32, 30, 29, 28, 27, 26, 25, 24]) {
+    if (size < smallestText) break;
+    let best: Beside | null = null;
+    for (const column of COLUMN_WIDTHS) {
+      let fits = tryAt(best ? best.cell + 1 : smallest, size, column);
+      if (!fits) continue;
+      let tooBig = largest + 1;
+      while (tooBig - fits.cell > 1) {
+        const middle = Math.floor((fits.cell + tooBig) / 2);
+        const next = tryAt(middle, size, column);
+        if (next) fits = next;
+        else tooBig = middle;
+      }
+      best = fits;
+      if (best.cell === largest) break;
+    }
+    if (best) return best;
   }
-  return base;
+  return null;
 }
 
 /** Columns to the right of the grid, then columns under it, in reading order. */
-function areasAround(puzzle: Puzzle, cell: number, size: number, top: number, bottom: number, innerWidth: number): Area[] {
+function areasAround(puzzle: Puzzle, cell: number, target: number, least: number, top: number, bottom: number, innerWidth: number): Area[] {
   const gridW = puzzle.width * cell + 4;
   const gridH = puzzle.height * cell + 4;
   const areas: Area[] = [];
-  const target = size * 12;
   const underTop = top + gridH + GAP;
   const under = bottom - underTop;
-  if (under >= size * 3) {
+  if (under >= least) {
     const n = Math.max(1, Math.floor((innerWidth + GAP) / (target + GAP)));
     const w = Math.floor((innerWidth - (n - 1) * GAP) / n);
     for (let i = 0; i < n; i++) areas.push({ x: MARGIN + i * (w + GAP), y: underTop, w, h: under });
@@ -170,7 +197,7 @@ function areasAround(puzzle: Puzzle, cell: number, size: number, top: number, bo
     const n = Math.max(1, Math.floor((right + GAP) / (target + GAP)));
     const w = Math.floor((right - (n - 1) * GAP) / n);
     const side: Area[] = [];
-    for (let i = 0; i < n; i++) side.push({ x: MARGIN + gridW + GAP + i * (w + GAP), y: top, w, h: under >= size * 3 ? gridH : bottom - top });
+    for (let i = 0; i < n; i++) side.push({ x: MARGIN + gridW + GAP + i * (w + GAP), y: top, w, h: under >= least ? gridH : bottom - top });
     areas.unshift(...side);
   }
   return areas;
@@ -184,10 +211,11 @@ function cluePages(
   withNote: boolean,
   width: number,
   height: number,
+  headTop: number,
   bottom: number,
   measure: MeasureText,
 ): { pages: PageDrawing[]; size: number; cut: boolean } {
-  const top = MARGIN + 52;
+  const top = headTop + HEADER;
   const inner = width - 2 * MARGIN;
   const columns = (n: number, pages: number): Area[] => {
     const w = Math.floor((inner - (n - 1) * GAP) / n);
@@ -202,7 +230,7 @@ function cluePages(
         const pages = Array.from({ length: count }, (_, p) => ({
           width,
           height,
-          items: [...header(puzzle, width, measure), ...footer(puzzle, height, width, measure), ...placed.items.slice(placed.used[p * n]!, placed.used[(p + 1) * n])],
+          items: [...header(puzzle, width, headTop, measure), ...footer(puzzle, height, width, measure), ...placed.items.slice(placed.used[p * n]!, placed.used[(p + 1) * n])],
         }));
         return { pages, size, cut: flow.cut };
       }
@@ -218,6 +246,14 @@ class ClueFlow {
     private readonly puzzle: Puzzle,
     private readonly measure: MeasureText,
   ) {}
+
+  /** No arrangement can take less paper than the bare words, set solid. */
+  leastRoom(dirs: Dir[], withNote: boolean, size: number): number {
+    let length = 0;
+    for (const c of this.puzzle.clues) if (dirs.includes(c.dir)) length += this.measure(plainText(c.text).replace(/\s+/g, ''), size);
+    if (withNote) length += this.measure(this.puzzle.notes.replace(/\s+/g, ''), size);
+    return length * lineHeight(size) * 0.9;
+  }
 
   private blocks(dirs: Dir[], withNote: boolean, size: number, width: number): { blocks: Block[]; indent: number } {
     const widest = Math.max(1, ...this.puzzle.clues.map(c => c.number));
@@ -335,13 +371,13 @@ function shorten(text: string, size: number, max: number, measure: MeasureText, 
   return chars.length ? `${chars.join('').trimEnd()}…` : '';
 }
 
-function header(p: Puzzle, width: number, measure: MeasureText): DrawItem[] {
+function header(p: Puzzle, width: number, headTop: number, measure: MeasureText): DrawItem[] {
   const inner = width - 2 * MARGIN;
   const by = p.author ? shorten(/^by\b/i.test(p.author) ? p.author : `By ${p.author}`, 26, inner * 0.4, measure) : '';
   const byWidth = by ? measure(by, 26) : 0;
   const title = shorten(p.title || 'Crossword', 34, inner - byWidth - (by ? GAP : 0), measure, true);
-  const items: DrawItem[] = [{ kind: 'text', x: MARGIN, y: MARGIN + 32, size: 34, text: title, gray: BLACK, bold: true }];
-  if (by) items.push({ kind: 'text', x: Math.floor(width - MARGIN - byWidth), y: MARGIN + 32, size: 26, text: by, gray: BLACK });
+  const items: DrawItem[] = [{ kind: 'text', x: MARGIN, y: headTop + 28, size: 34, text: title, gray: BLACK, bold: true }];
+  if (by) items.push({ kind: 'text', x: Math.floor(width - MARGIN - byWidth), y: headTop + 28, size: 26, text: by, gray: BLACK });
   return items;
 }
 

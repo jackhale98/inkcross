@@ -96,41 +96,47 @@ inkcross/
 
 ## 3. What we know, and how well
 
-**SDK** = read in the SDK or template source. **DOC** = official docs. **FIELD** = reported by other plugin authors on real devices. **ASSUMED** = must be tested.
+**SDK** = read in the SDK or template source. **DOC** = official docs. **FIELD** = reported by other plugin authors on real devices. **GATE 1** = measured on the owner's Nomad on 27 December 2026, see `docs/gate-1.md`. **ASSUMED** = must be tested.
 
 | # | Fact | Basis | What it means |
 |---|---|---|---|
 | 1 | Plugins must use React Native 0.79.2 exactly. | DOC | Pin it. Do not upgrade. |
-| 2 | The template asks for `sn-plugin-lib` `^0.1.19`, which never resolves to 0.2.x. | SDK | Set it to `0.2.5`. If the Nomad's firmware rejects it, try 0.2.3, which several published plugins use. |
-| 3 | Coordinates are page pixels in versions after 0.1.65. | DOC | Do not use `PointUtils`. Get the size from `getPageSize`. |
+| 2 | The template asks for `sn-plugin-lib` `^0.1.19`, which never resolves to 0.2.x. Version 0.2.5 works on the Nomad. | SDK, GATE 1 | Set it to `0.2.5`. |
+| 3 | Coordinates are page pixels in versions after 0.1.65. Strokes land in the square they were written in. | DOC, GATE 1 | Do not use `PointUtils`. Get the size from `getPageSize`. |
 | 4 | Some pen-up events have carried digitiser units instead of pixels, about 8.45 per pixel. | FIELD | If a point lies outside any possible page, rescale it and log it. |
 | 5 | `event_pen_up` delivers an array of strokes. Fast strokes may arrive together. | SDK, FIELD | Always handle the whole array. |
-| 6 | JavaScript timers stall while the plugin view is closed. | FIELD | No debounce timers and no overnight downloads. React to buttons and pen events only. |
+| 6 | JavaScript timers stall while the plugin view is closed. The spike's timers ran on time during Check, but it could not prove the view was closed. | FIELD | No debounce timers and no overnight downloads. React to buttons and pen events only. |
 | 7 | Listeners inside React components die when the view closes. | FIELD | Register them in `index.js`. |
 | 8 | Reading a page means saving it first, and that clears the user's undo history. | FIELD | Never save during solving. Only on Check. |
 | 9 | Each element added to a note costs about 60–85 ms on a Manta. | FIELD | Print the grid as one background image, not hundreds of lines. |
-| 10 | `createNote` accepts a path to a custom template image. | DOC | This is how the grid gets on the page. The required image size is undocumented. |
+| 10 | `createNote` accepts a path to our own PNG of 1404 × 1872 and shows it pixel for pixel, in about 0.1 s. The page keeps it after the file is deleted. | DOC, GATE 1 | This is how the grid gets on the page. |
 | 11 | The SDK has no general file-writing function. | SDK, FIELD | Ship a small Kotlin module. |
 | 12 | Files outside the plugin's private folder need permission. Only `Document`, `EXPORT`, `INBOX`, `MyStyle`, `Note` and `SCREENSHOT` are covered. | DOC | Declare permissions in `PluginConfig.json` under `uses-permissions`. The build script's generated config omits them. |
 | 13 | Plain `http://` requests are refused by the plugin host. | FIELD | HTTPS sources only. |
 | 14 | `showType: 1` opens the plugin view. `showType: 0` runs without one. | FIELD | Library uses 1. Check uses 0. |
 | 15 | If the Android build fails, the official `buildPlugin.sh` still produces a package, without the native code. | SDK | Patch the script to exit with an error. |
-| 16 | The Nomad page is 1404 × 1872 px at 300 ppi. | ASSUMED | Confirm with `getPageSize`. Never hard-code it. |
-| 17 | `insertNotePage` also accepts a custom image path. | ASSUMED | The docs only say "template name". Needed for clue pages. Fallback in Phase 3. |
+| 16 | The Nomad page is 1404 × 1872 px at 300 ppi. | GATE 1 | Still ask `getPageSize`. Never hard-code it. |
+| 17 | `insertNotePage` also accepts a path to our own PNG, pixel for pixel, in about 0.12 s. | GATE 1 | Clue pages work the same way as the first page. No fallback needed. |
 | 18 | Recognition language follows the device setting. The API has no language option. | SDK, FIELD | Another reason to own the A–Z recogniser. |
 | 19 | `pluginKey`, the `app.json` name and the `registerComponent` name must be the same. The `package.json` name names the bundle and the package. | SDK | All of them are `InkCrossSpike` in the spike. The package check enforces it. |
 | 20 | Files bundled with `require` land in the plugin folder, and fonts land in its `raw/` subfolder with flattened names. | SDK | Find the font through `getPluginDirPath`, and fall back to a system font with a warning. |
-| 21 | `getElements` reads the saved file, not the screen, and new elements show only after `saveCurrentNote` and `reloadFile`. | FIELD (Manta, SDK 0.2.3) | Check is: save, read, draw, save, reload. S4 times each step. |
+| 21 | `getElements` reads the saved file, not the screen, and new elements show only after `saveCurrentNote` and `reloadFile`. For 142 strokes: save 0.02 s, list 0.2–0.3 s, read every point 0.4–0.8 s, reload 0.3–0.6 s. | FIELD (Manta, SDK 0.2.3), GATE 1 | Check is: save, read, draw, save, reload. Reading letters is the slow part, not this. |
 | 22 | Rectangles must be whole numbers, geometry pens must be at least 100 wide, and elements must come from `createElement`. | SDK | Round before calling. |
 | 23 | An ordinary React Native `ReactPackage` works in the plugin host when `PluginConfig.json` lists it under `reactPackages`. | FIELD | Our Kotlin module uses that form. |
 | 24 | An event subscription's id is the current millisecond, so two registrations in the same millisecond collide. | SDK | Register one pen listener, and do it once. |
 | 25 | `requestPermission` answers 0 for deny, 1 for once, 2 for always and -1 for cancelled. Reading or writing without permission gives errors 1503 and 1501. | DOC | Treat anything above 0 as granted. |
-| 26 | Device type 4 is the Nomad and 5 is the Manta. Layer 0 is the main layer, -1 the background, and 1 to 3 are custom. | SDK, DOC | Marks go on a custom layer if S7 allows it. |
+| 26 | Device type 4 is the Nomad and 5 is the Manta. Layer 0 is the main layer, -1 the background, and 1 to 3 are custom. Marks on layer 1 can be drawn, and cleared with `clearLayerElements`, without changing a stroke. | SDK, DOC, GATE 1 | Marks go on layer 1. |
 | 27 | The spike builds on JDK 17 with Gradle 8.13, although the docs ask for JDK 19 or later. | SDK (built here, 26 Dec 2026) | Use JDK 17. |
-| 28 | On the owner's Nomad the plugin installs, opens and asks for permissions. | FIELD (owner, 27 Dec 2026, versionCode 2) | SDK 0.2.5 is accepted that far. |
-| 29 | That build closed by itself right after the permission questions. The likely cause is `getExternalDirPath`. | ASSUMED | versionCode 3 leaves it out, and reports `hasActivity` to settle it. |
+| 28 | The spike runs from start to finish on the owner's Nomad without closing. | GATE 1 (versionCode 3) | The approach works. |
+| 29 | A plugin has no Android activity: `hasActivity` is false. versionCode 2 called `getExternalDirPath` and closed right after the permission questions. versionCode 3 leaves it out and does not close. | GATE 1 | Fits fact 30, although the crash itself was never caught in a log. |
 | 30 | `getExternalDirPath`, `getFileList`, `getImageList` and the file selector use `getCurrentActivity()` with no check. If there is no activity they throw on the native thread, where no `catch` of ours sees it. | SDK | Do not call them. A test in the spike enforces it. |
 | 31 | An uncaught native exception goes to the tablet's handler for the whole plugin. | SDK (React Native 0.79 source) | Write a line to the private folder before every risky call, so the step can be named and left out next time. |
+| 32 | The tablet's bar covers the top of the page. It hid a title at 44–76 px, and the owner's pen wrote from 93 px down. | GATE 1 | Print nothing in the top 100 px of any page. |
+| 33 | Clearing our mark layer leaves the layer there, and `insertLayer` then fails with error 805. | GATE 1 | Look in `getLayers` first and use the layer that is there. |
+| 34 | Erased and undone strokes are gone from the saved page, with no hidden leftovers. Stroke numbers then have gaps. | GATE 1 | Trust the page as read. Never treat `numInPage` as a position in a list. |
+| 35 | `recognizeElements` reads five-letter words well (4 of 5) in about 0.5 s. Single letters take about 0.4 s and are unreliable, and rows of unrelated letters are poor. | GATE 1 | Use it only as a second opinion on whole words. |
+| 36 | JavaScript arithmetic is about 200 times slower on the Nomad than on the build machine. Our letter reader takes 48 ms a letter. | GATE 1 | Run anything heavier in the Kotlin module. |
+| 37 | HTTPS downloads arrive intact by `XMLHttpRequest` (0.45 s) and by the Kotlin module (0.13 s). | GATE 1 | Either works. Use Kotlin, which writes straight to a file. |
 
 ---
 
@@ -364,17 +370,23 @@ Map every failure to a `SourceError`, and say what the user can do. For example:
 
 ## 7. Page layout on the Nomad
 
-Tested on 26 December 2026 with simulated clue lengths, Liberation Sans, and a 1404 × 1872 page at 300 ppi:
+Measured on 27 December 2026 with our own 15×15 sample (80 clues), its clues padded to other lengths, Archivo Narrow, and a 1404 × 1872 page at 300 ppi:
 
-| Layout for 15×15, about 76 clues | Square size | Verdict |
-|---|---|---|
-| Everything on one page | 4.3–5.5 mm at 24 px text, and larger text often does not fit | Too small to write in |
-| **Grid and Across on page 1, Down on page 2** | **About 6 mm** at 28–30 px text with typical clues | **Default** |
-| Grid alone at full width, clues on other pages | 7.5 mm | "Large squares" option |
+| Layout for 15×15 | Square size | Clue text | Verdict |
+|---|---|---|---|
+| **Grid and every clue on one page** | **5.3–5.5 mm** | 24–27 px for clues of 23–34 characters on average | **Default, chosen by the owner at Gate 1** |
+| Grid and Across on page 1, Down on page 2 | 5.4 mm | 30–32 px | Used by itself when the clues are too long for one page, from about 36 characters on average |
+| Grid alone at full width, clues on other pages | 7.5 mm | 34 px | "Large squares" option |
 
-Minis and grids up to 9×9 fit on one page with squares over 9 mm. A 21×21 Sunday grid tops out at 5.3 mm even at full width, so warn the user before creating one.
+The owner was fine with the smallest squares on the test page, 62 px or 5.2 mm, and does not want to turn pages back and forth. So every clue on one page comes first, then larger text, then larger squares.
 
-**Algorithm:** for each layout style, try square sizes from large to small. Flow the clues into columns beside and below the grid, and take the first size where they fit. Do not go below 28 px clue text or 60 px squares. If nothing fits, move clues to the next page.
+Minis and grids up to 9×9 fit on one page with squares over 9 mm. A 21×21 Sunday grid takes the whole width at 5.3 mm, so its clues go on two more pages. Warn before creating a grid with squares under 62 px.
+
+**Algorithm:** try clue text from 36 px down, and take the first size that fits with squares of at least 62 px, in columns beside and below the grid. Try several column widths and keep the one with the largest squares. Do not go below 24 px text beside the grid, 28 px on clue pages, or 60 px squares. If one page is not enough, move Down to a second page, then all the clues.
+
+**The top 100 px of every page stay blank**, because the tablet's own bar covers them (fact 32).
+
+**The font is Archivo Narrow** (SIL Open Font License). At the same letter height its lines are about 17% shorter than Liberation Sans, which is what makes one page possible.
 
 **Output is a draw list** of lines, filled rectangles and positioned text, plus a `GridGeometry` (origin, square size, rows, columns) saved with the puzzle. The Kotlin module draws it to PNG. The PWA draws the same list to canvas. Text widths come from an injected `measureText`, backed by the same bundled open-licence font on both platforms.
 
@@ -402,6 +414,10 @@ Build in this order and measure each on the owner's own writing:
 4. **Second opinion:** if confidence is low, call `recognizeElements` on the whole word, and use it only when the result has the right number of letters.
 
 **Baseline before Gate 1 (measured 26 December 2026, off the device):** on the capitals of 60 writers in the public UJI Pen Characters set, with one sample of each letter from the writer, 95.8% were read correctly and 1.2% were confidently wrong. Adding samples from ten other writers gave 96.8% and 0.5%. The settings were tuned on the same set, so expect a little less. The set is not in the repository. The spike runs the same reader on the owner's own letters, which is what counts.
+
+**Gate 1 (27 December 2026, the owner's own 75 letters):** the matcher taught only from the owner's letters read 79% and was confidently wrong 3 times. With starter letters added it read 91%, and was confidently wrong once. A first small network trained on the public UJI pen strokes read 93% without ever seeing the owner's writing, and 96% together with two of the owner's samples per letter. The table, and how far to trust it, is in `docs/gate-1.md`.
+
+**Proposed, waiting for the owner's yes:** go on with steps 2 and 3, trained on UJI Pen Characters (CC BY 4.0, credit needed) rather than EMNIST, because it holds pen strokes like ours and not pictures. Run the network in the Kotlin module on the tablet, and in TypeScript in the PWA. Keep step 4 for whole words only.
 
 **Honest checking (hard rule):** never pass the solution to the recogniser, and never use it to break ties. That would mark wrong answers right. When unsure, show a small "?" and let the user confirm the letter in the plugin view. Confirmed letters become calibration samples.
 
@@ -562,7 +578,7 @@ Keep the owner's handwriting samples out of a public repository unless they agre
 | Firmware update changes behaviour | Spike results differ | Keep the spike installable, and show SDK and firmware details in Diagnostics |
 | Check feels slow | S4 timings | Skip unchanged squares, read strokes in parallel batches |
 | A source disappears | `sources:check` | Sources are isolated, and file import always works |
-| Page flipping is annoying | Gate 2 feedback | Offer the large-grid and one-page layouts. A floating clue strip is possible but needs Android's "display over other apps" permission, so treat it as a later experiment. |
+| Page flipping is annoying | The owner said so at Gate 1 | One page is the default wherever the clues fit. For Sunday grids, a floating clue strip is possible but needs Android's "display over other apps" permission, so treat it as a later experiment. |
 
 ---
 
@@ -572,7 +588,7 @@ The plan uses these defaults. Change any before Phase 3.
 
 1. **Name:** InkCross
 2. **Licence:** MIT, with no code taken from Forkyz or Shortyz. Choosing GPL-3.0 instead would allow reuse of Forkyz code.
-3. **Default layout:** grid and Across on page 1, Down on page 2
+3. **Default layout:** grid and every clue on one page, chosen by the owner on 27 December 2026
 4. **Marks:** shown only when Check is tapped, never automatically
 5. **Mirror-hosted puzzles:** available but off
 

@@ -6,7 +6,7 @@ import type { FontStyle, PageDrawing } from '../../packages/core/src';
 const fonts = join(__dirname, '..', '..', 'apps', 'spike', 'assets', 'fonts');
 const FACES = ['Regular', 'Bold', 'Italic', 'BoldItalic'] as const;
 for (const face of FACES) {
-  if (!GlobalFonts.registerFromPath(join(fonts, `LiberationSans-${face}.ttf`), `ink-${face}`)) throw new Error(`no font ${face}`);
+  if (!GlobalFonts.registerFromPath(join(fonts, `ArchivoNarrow-${face}.ttf`), `ink-${face}`)) throw new Error(`no font ${face}`);
 }
 
 const faceOf = (s: FontStyle) => (s.bold && s.italic ? 'BoldItalic' : s.bold ? 'Bold' : s.italic ? 'Italic' : 'Regular');

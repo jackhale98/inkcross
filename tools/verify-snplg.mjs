@@ -30,7 +30,7 @@ try {
   need(config.iconPath && has(config.iconPath.replace(/^\//, '')), 'the plugin icon is missing');
 
   for (const face of ['regular', 'bold', 'italic', 'bolditalic']) {
-    need(entries.some((e) => e.endsWith(`liberationsans${face}.ttf`)), `the ${face} font is missing`);
+    need(entries.some((e) => e.endsWith(`archivonarrow${face}.ttf`)), `the ${face} font is missing`);
   }
 
   const bundle = `${appName}.bundle`;

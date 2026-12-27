@@ -224,11 +224,15 @@ const TRIANGLES = [0, 12, 24];
 async function drawMarks(path: string, grids: GridGeometry[], before: string): Promise<void> {
   const r = report()!;
   const layers = () => PluginFileAPI.getLayers(path, 0).then(v => unwrap(v));
-  await step('S7', 'layers before', 5000, layers);
-  const added = await step('S7', 'insertLayer', 15000, async () =>
-    unwrap<boolean>(await PluginFileAPI.insertLayer(path, 0, {layerId: 1, name: 'InkCross', isCurrentLayer: false, isVisible: true})),
-  );
-  if (added) {
+  const found = await step('S7', 'layers before', 5000, layers);
+  // Clearing the marks leaves our layer behind, and adding it twice is refused with error 805.
+  const ours = Array.isArray(found) && found.some(l => l?.layerId === 1 && l?.name === 'InkCross');
+  const added =
+    ours ||
+    (await step('S7', 'insertLayer', 15000, async () =>
+      unwrap<boolean>(await PluginFileAPI.insertLayer(path, 0, {layerId: 1, name: 'InkCross', isCurrentLayer: false, isVisible: true})),
+    ));
+  if (added && !ours) {
     await reload();
     await step('S7', 'layers after insertLayer', 5000, layers);
   }

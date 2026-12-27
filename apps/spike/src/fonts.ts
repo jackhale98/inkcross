@@ -5,10 +5,10 @@ import {Image} from 'react-native';
  * flattened names, and `resolveAssetSource` says where this build expects to find each one.
  */
 const FILES = {
-  Regular: require('../assets/fonts/LiberationSans-Regular.ttf'),
-  Bold: require('../assets/fonts/LiberationSans-Bold.ttf'),
-  Italic: require('../assets/fonts/LiberationSans-Italic.ttf'),
-  BoldItalic: require('../assets/fonts/LiberationSans-BoldItalic.ttf'),
+  Regular: require('../assets/fonts/ArchivoNarrow-Regular.ttf'),
+  Bold: require('../assets/fonts/ArchivoNarrow-Bold.ttf'),
+  Italic: require('../assets/fonts/ArchivoNarrow-Italic.ttf'),
+  BoldItalic: require('../assets/fonts/ArchivoNarrow-BoldItalic.ttf'),
 } as const;
 
 export type Face = keyof typeof FILES;

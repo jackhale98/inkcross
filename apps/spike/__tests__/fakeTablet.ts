@@ -104,7 +104,7 @@ export class FakeTablet {
       this.files.set(path, `png:${sha256Hex(Uint8Array.from(page.slice(0, 500), c => c.charCodeAt(0)))}`);
       return Promise.resolve({bytes: 1});
     },
-    measureText: (texts: string[], size: number) => Promise.resolve(texts.map(t => t.length * size * 0.5)),
+    measureText: (texts: string[], size: number) => Promise.resolve(texts.map(t => t.length * size * 0.4)),
     compareImages: () => Promise.resolve({widthA: 1404, heightA: 1872, widthB: 1404, heightB: 1872, sameSize: true, fractionOver64: 0}),
     download: () =>
       this.how.offline
@@ -188,6 +188,9 @@ export class FakeTablet {
         this.touched.push(path);
         if (this.how.refuseLayers) {
           return no(106, 'layers refused');
+        }
+        if (this.layers.some(l => l.layerId === layer.layerId)) {
+          return no(805, 'Layer already exists and cannot be inserted!');
         }
         this.layers.push(layer);
         return ok(true);

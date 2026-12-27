@@ -56,11 +56,11 @@ async function askPermissions(): Promise<string[]> {
 /** Bundled files land in the plugin folder. Where exactly is one of the things being tested. */
 async function findFonts(dir: string): Promise<FontPaths> {
   const find = async (face: Face): Promise<string> => {
-    const flat = `assets_fonts_liberationsans${face.toLowerCase()}.ttf`;
+    const flat = `assets_fonts_archivonarrow${face.toLowerCase()}.ttf`;
     const options = [
       expectedFontPath(face),
       `${dir}/raw/${flat}`,
-      `${dir}/assets/fonts/LiberationSans-${face}.ttf`,
+      `${dir}/assets/fonts/ArchivoNarrow-${face}.ttf`,
       `${dir}/drawable-mdpi/${flat}`,
       `${dir}/${flat}`,
     ];

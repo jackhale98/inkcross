@@ -21,10 +21,10 @@ class DrawListRendererTest {
   private val fonts =
       FontSet(
           JSONObject()
-              .put("regular", "$fontDir/LiberationSans-Regular.ttf")
-              .put("bold", "$fontDir/LiberationSans-Bold.ttf")
-              .put("italic", "$fontDir/LiberationSans-Italic.ttf")
-              .put("boldItalic", "$fontDir/LiberationSans-BoldItalic.ttf"))
+              .put("regular", "$fontDir/ArchivoNarrow-Regular.ttf")
+              .put("bold", "$fontDir/ArchivoNarrow-Bold.ttf")
+              .put("italic", "$fontDir/ArchivoNarrow-Italic.ttf")
+              .put("boldItalic", "$fontDir/ArchivoNarrow-BoldItalic.ttf"))
 
   private fun draw(items: String) = DrawListRenderer.render(JSONObject("""{"width":60,"height":40,"items":[$items]}"""), fonts)
 

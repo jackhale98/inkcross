@@ -51,46 +51,52 @@ npx @react-native-community/cli init spike \
 
 ## Where the project is
 
-Phases 0 to 2 are written. **Gate 1 is waiting for the owner's results from the Nomad.** Nothing about device behaviour is confirmed until then.
+Phases 0 to 2 are done, and the Gate 1 results are in `docs/gate-1.md`. **Phase 3 waits for the owner to confirm the letter reader.**
 
 ## What we know, and how well
 
 This is section 3 of `PLAN.md`. Change it there.
 
 <!-- copy:facts -->
-**SDK** = read in the SDK or template source. **DOC** = official docs. **FIELD** = reported by other plugin authors on real devices. **ASSUMED** = must be tested.
+**SDK** = read in the SDK or template source. **DOC** = official docs. **FIELD** = reported by other plugin authors on real devices. **GATE 1** = measured on the owner's Nomad on 27 December 2026, see `docs/gate-1.md`. **ASSUMED** = must be tested.
 
 | # | Fact | Basis | What it means |
 |---|---|---|---|
 | 1 | Plugins must use React Native 0.79.2 exactly. | DOC | Pin it. Do not upgrade. |
-| 2 | The template asks for `sn-plugin-lib` `^0.1.19`, which never resolves to 0.2.x. | SDK | Set it to `0.2.5`. If the Nomad's firmware rejects it, try 0.2.3, which several published plugins use. |
-| 3 | Coordinates are page pixels in versions after 0.1.65. | DOC | Do not use `PointUtils`. Get the size from `getPageSize`. |
+| 2 | The template asks for `sn-plugin-lib` `^0.1.19`, which never resolves to 0.2.x. Version 0.2.5 works on the Nomad. | SDK, GATE 1 | Set it to `0.2.5`. |
+| 3 | Coordinates are page pixels in versions after 0.1.65. Strokes land in the square they were written in. | DOC, GATE 1 | Do not use `PointUtils`. Get the size from `getPageSize`. |
 | 4 | Some pen-up events have carried digitiser units instead of pixels, about 8.45 per pixel. | FIELD | If a point lies outside any possible page, rescale it and log it. |
 | 5 | `event_pen_up` delivers an array of strokes. Fast strokes may arrive together. | SDK, FIELD | Always handle the whole array. |
-| 6 | JavaScript timers stall while the plugin view is closed. | FIELD | No debounce timers and no overnight downloads. React to buttons and pen events only. |
+| 6 | JavaScript timers stall while the plugin view is closed. The spike's timers ran on time during Check, but it could not prove the view was closed. | FIELD | No debounce timers and no overnight downloads. React to buttons and pen events only. |
 | 7 | Listeners inside React components die when the view closes. | FIELD | Register them in `index.js`. |
 | 8 | Reading a page means saving it first, and that clears the user's undo history. | FIELD | Never save during solving. Only on Check. |
 | 9 | Each element added to a note costs about 60–85 ms on a Manta. | FIELD | Print the grid as one background image, not hundreds of lines. |
-| 10 | `createNote` accepts a path to a custom template image. | DOC | This is how the grid gets on the page. The required image size is undocumented. |
+| 10 | `createNote` accepts a path to our own PNG of 1404 × 1872 and shows it pixel for pixel, in about 0.1 s. The page keeps it after the file is deleted. | DOC, GATE 1 | This is how the grid gets on the page. |
 | 11 | The SDK has no general file-writing function. | SDK, FIELD | Ship a small Kotlin module. |
 | 12 | Files outside the plugin's private folder need permission. Only `Document`, `EXPORT`, `INBOX`, `MyStyle`, `Note` and `SCREENSHOT` are covered. | DOC | Declare permissions in `PluginConfig.json` under `uses-permissions`. The build script's generated config omits them. |
 | 13 | Plain `http://` requests are refused by the plugin host. | FIELD | HTTPS sources only. |
 | 14 | `showType: 1` opens the plugin view. `showType: 0` runs without one. | FIELD | Library uses 1. Check uses 0. |
 | 15 | If the Android build fails, the official `buildPlugin.sh` still produces a package, without the native code. | SDK | Patch the script to exit with an error. |
-| 16 | The Nomad page is 1404 × 1872 px at 300 ppi. | ASSUMED | Confirm with `getPageSize`. Never hard-code it. |
-| 17 | `insertNotePage` also accepts a custom image path. | ASSUMED | The docs only say "template name". Needed for clue pages. Fallback in Phase 3. |
+| 16 | The Nomad page is 1404 × 1872 px at 300 ppi. | GATE 1 | Still ask `getPageSize`. Never hard-code it. |
+| 17 | `insertNotePage` also accepts a path to our own PNG, pixel for pixel, in about 0.12 s. | GATE 1 | Clue pages work the same way as the first page. No fallback needed. |
 | 18 | Recognition language follows the device setting. The API has no language option. | SDK, FIELD | Another reason to own the A–Z recogniser. |
 | 19 | `pluginKey`, the `app.json` name and the `registerComponent` name must be the same. The `package.json` name names the bundle and the package. | SDK | All of them are `InkCrossSpike` in the spike. The package check enforces it. |
 | 20 | Files bundled with `require` land in the plugin folder, and fonts land in its `raw/` subfolder with flattened names. | SDK | Find the font through `getPluginDirPath`, and fall back to a system font with a warning. |
-| 21 | `getElements` reads the saved file, not the screen, and new elements show only after `saveCurrentNote` and `reloadFile`. | FIELD (Manta, SDK 0.2.3) | Check is: save, read, draw, save, reload. S4 times each step. |
+| 21 | `getElements` reads the saved file, not the screen, and new elements show only after `saveCurrentNote` and `reloadFile`. For 142 strokes: save 0.02 s, list 0.2–0.3 s, read every point 0.4–0.8 s, reload 0.3–0.6 s. | FIELD (Manta, SDK 0.2.3), GATE 1 | Check is: save, read, draw, save, reload. Reading letters is the slow part, not this. |
 | 22 | Rectangles must be whole numbers, geometry pens must be at least 100 wide, and elements must come from `createElement`. | SDK | Round before calling. |
 | 23 | An ordinary React Native `ReactPackage` works in the plugin host when `PluginConfig.json` lists it under `reactPackages`. | FIELD | Our Kotlin module uses that form. |
 | 24 | An event subscription's id is the current millisecond, so two registrations in the same millisecond collide. | SDK | Register one pen listener, and do it once. |
 | 25 | `requestPermission` answers 0 for deny, 1 for once, 2 for always and -1 for cancelled. Reading or writing without permission gives errors 1503 and 1501. | DOC | Treat anything above 0 as granted. |
-| 26 | Device type 4 is the Nomad and 5 is the Manta. Layer 0 is the main layer, -1 the background, and 1 to 3 are custom. | SDK, DOC | Marks go on a custom layer if S7 allows it. |
+| 26 | Device type 4 is the Nomad and 5 is the Manta. Layer 0 is the main layer, -1 the background, and 1 to 3 are custom. Marks on layer 1 can be drawn, and cleared with `clearLayerElements`, without changing a stroke. | SDK, DOC, GATE 1 | Marks go on layer 1. |
 | 27 | The spike builds on JDK 17 with Gradle 8.13, although the docs ask for JDK 19 or later. | SDK (built here, 26 Dec 2026) | Use JDK 17. |
-| 28 | On the owner's Nomad the plugin installs, opens and asks for permissions. | FIELD (owner, 27 Dec 2026, versionCode 2) | SDK 0.2.5 is accepted that far. |
-| 29 | That build closed by itself right after the permission questions. The likely cause is `getExternalDirPath`. | ASSUMED | versionCode 3 leaves it out, and reports `hasActivity` to settle it. |
+| 28 | The spike runs from start to finish on the owner's Nomad without closing. | GATE 1 (versionCode 3) | The approach works. |
+| 29 | A plugin has no Android activity: `hasActivity` is false. versionCode 2 called `getExternalDirPath` and closed right after the permission questions. versionCode 3 leaves it out and does not close. | GATE 1 | Fits fact 30, although the crash itself was never caught in a log. |
 | 30 | `getExternalDirPath`, `getFileList`, `getImageList` and the file selector use `getCurrentActivity()` with no check. If there is no activity they throw on the native thread, where no `catch` of ours sees it. | SDK | Do not call them. A test in the spike enforces it. |
 | 31 | An uncaught native exception goes to the tablet's handler for the whole plugin. | SDK (React Native 0.79 source) | Write a line to the private folder before every risky call, so the step can be named and left out next time. |
+| 32 | The tablet's bar covers the top of the page. It hid a title at 44–76 px, and the owner's pen wrote from 93 px down. | GATE 1 | Print nothing in the top 100 px of any page. |
+| 33 | Clearing our mark layer leaves the layer there, and `insertLayer` then fails with error 805. | GATE 1 | Look in `getLayers` first and use the layer that is there. |
+| 34 | Erased and undone strokes are gone from the saved page, with no hidden leftovers. Stroke numbers then have gaps. | GATE 1 | Trust the page as read. Never treat `numInPage` as a position in a list. |
+| 35 | `recognizeElements` reads five-letter words well (4 of 5) in about 0.5 s. Single letters take about 0.4 s and are unreliable, and rows of unrelated letters are poor. | GATE 1 | Use it only as a second opinion on whole words. |
+| 36 | JavaScript arithmetic is about 200 times slower on the Nomad than on the build machine. Our letter reader takes 48 ms a letter. | GATE 1 | Run anything heavier in the Kotlin module. |
+| 37 | HTTPS downloads arrive intact by `XMLHttpRequest` (0.45 s) and by the Kotlin module (0.13 s). | GATE 1 | Either works. Use Kotlin, which writes straight to a file. |
 <!-- /copy:facts -->

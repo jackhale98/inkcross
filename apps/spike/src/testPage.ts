@@ -1,4 +1,4 @@
-import type {DrawItem, GridGeometry, PageDrawing} from '@inkcross/core';
+import {TOP_BAR, type DrawItem, type GridGeometry, type PageDrawing} from '@inkcross/core';
 
 /** Printed in each square, row by row. Grid 3 is five real words, for testing word recognition. */
 export const GRID_LETTERS = [
@@ -68,8 +68,8 @@ export function buildTestPage(width: number, height: number): TestPage {
     items.push({kind: 'text', x, y, size, text: value, gray, bold});
 
   const crosses = [
-    {x: 110, y: 120},
-    {x: width - 110, y: 120},
+    {x: 110, y: TOP_BAR + 50},
+    {x: width - 110, y: TOP_BAR + 50},
     {x: 110, y: height - 140},
     {x: width - 110, y: height - 140},
   ];
@@ -81,7 +81,8 @@ export function buildTestPage(width: number, height: number): TestPage {
   }
 
   const left = 200;
-  text(left, 112, 44, 'InkCross test page', true);
+  // The tablet's bar covers the top of the page.
+  text(left, TOP_BAR + 44, 44, 'InkCross test page', true);
   const steps = [
     '1.  Grid 1: write each small grey letter in its square, in capitals.',
     '2.  Grid 2: do the same.',
@@ -91,7 +92,7 @@ export function buildTestPage(width: number, height: number): TestPage {
     '6.  In the undo box, draw three lines, then undo one.',
     '7.  Tap Spike Check in the toolbar and wait for its message.',
   ];
-  steps.forEach((s, i) => text(left, 178 + i * 46, 32, s));
+  steps.forEach((s, i) => text(left, TOP_BAR + 110 + i * 46, 32, s));
 
   const gridTop = 600;
   const grids: GridGeometry[] = [];

@@ -13,7 +13,7 @@ const mm = (n: number) => (n * 300) / 25.4 / PixelRatio.get();
 
 const QUESTIONS = [
   {id: 'sharp', ask: 'Was the printing on the test page sharp?', options: ['Yes', 'A little blurry', 'No']},
-  {id: 'page2', ask: 'Did the note have more pages, with a crossword or clues on them?', options: ['Yes', 'No']},
+  {id: 'page2', ask: 'Did the note have a second page, with a crossword and its clues on it?', options: ['Yes', 'No']},
   {
     id: 'marks',
     ask: 'After the first Spike Check, which small marks did you see?',

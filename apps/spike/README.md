@@ -8,7 +8,7 @@ A probe plugin for the Supernote Nomad. It makes its own test note, asks you to 
 2. On the Nomad, open **Settings → Apps → Plugins → Add Plugin** and select it.
 3. Turn Wi-Fi on and open any note. Tap **InkCross Spike** in the toolbar, then **Start**. Choose **Always allow** each time it asks.
 4. After about a minute a test page opens. Do steps 1 to 6 printed on it.
-5. Turn to pages 2 and 3 for a look at a sample crossword, then go back to page 1.
+5. Turn to page 2 for a look at a whole crossword on one page, then go back to page 1.
 6. Tap **Spike Check** in the toolbar and leave the page alone until a message appears. This can take two minutes.
 7. Look for small triangles in A, M and Y of grid 1, and question marks in F and L of grid 2.
 8. Tap **Spike Check** again. The marks should go, and your writing should stay.

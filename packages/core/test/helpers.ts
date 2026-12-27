@@ -1,4 +1,4 @@
-import widths from './liberation-sans.json';
+import widths from './archivo-narrow.json';
 import { buildFromRows } from './grids';
 import { tableMeasurer, type InkStroke, type WidthTable } from '../src';
 

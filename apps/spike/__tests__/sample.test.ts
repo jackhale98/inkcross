@@ -53,10 +53,10 @@ test('the sample crossword is read and laid out from the package itself', async 
   jest.doMock('react-native', () => ({NativeModules: {InkCrossNative: tablet.native}}));
   const {samplePages}: typeof import('../src/samplePages') = require('../src/samplePages');
   const {pages, facts} = await samplePages(1404, 1872, {regular: 'r', bold: 'b', italic: 'i', boldItalic: 'bi'});
-  expect(pages).toHaveLength(2);
-  expect(facts).toMatchObject({pages: 2, style: 'split', warnings: [], lineWidth: {whole: expect.any(Number)}});
+  expect(pages).toHaveLength(1);
+  expect(facts).toMatchObject({pages: 1, style: 'one-page', warnings: [], lineWidth: {whole: expect.any(Number)}});
   const words = pages.map(p => p.items.map(i => (i.kind === 'text' ? i.text : '')).join(' '));
   expect(words[0]).toContain('First Page');
   expect(words[0]).toContain('ACROSS');
-  expect(words[1]).toContain('DOWN');
+  expect(words[0]).toContain('DOWN');
 });

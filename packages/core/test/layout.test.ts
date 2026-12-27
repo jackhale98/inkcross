@@ -1,10 +1,10 @@
 import {
-  charactersOf, layoutPuzzle, LayoutError, MIN_CLUE, MIN_SQUARE, plainText, tableMeasurer, type LayoutStyle, type PageDrawing, type Puzzle, type PuzzleLayout, type TextItem, type WidthTable,
+  charactersOf, layoutPuzzle, LayoutError, MIN_CLUE, MIN_CLUE_BESIDE, MIN_SQUARE, plainText, tableMeasurer, TOP_BAR, type LayoutStyle, type PageDrawing, type Puzzle, type PuzzleLayout, type TextItem, type WidthTable,
 } from '../src';
 import { wrap } from '../src/layout/wrap';
 import { open } from './files';
 import { buildFromRows, measure } from './helpers';
-import widths from './liberation-sans.json';
+import widths from './archivo-narrow.json';
 
 const NOMAD = { width: 1404, height: 1872, measure };
 const print = (p: Puzzle, style?: LayoutStyle) => layoutPuzzle(p, { ...NOMAD, ...(style ? { style } : {}) });
@@ -21,6 +21,7 @@ function problems(p: Puzzle, layout: PuzzleLayout): string[] {
   const gridBox: Rect = { l: grid.originX - 3, t: grid.originY - 3, r: grid.originX + grid.cols * grid.cell + 3, b: grid.originY + grid.rows * grid.cell + 3, what: 'grid' };
   layout.pages.forEach((page, n) => {
     const boxes = texts(page).map(textBox);
+    for (const b of boxes) if (b.t < TOP_BAR) out.push(`page ${n + 1}: "${b.what}" is under the tablet's bar`);
     for (const b of boxes) if (b.l < 30 || b.t < 0 || b.r > page.width - 30 || b.b > page.height - 10) out.push(`page ${n + 1}: "${b.what}" leaves the page`);
     const inGrid = (b: Rect) => n === 0 && hit(b, gridBox);
     const outside = boxes.filter(b => !inGrid(b));
@@ -31,7 +32,7 @@ function problems(p: Puzzle, layout: PuzzleLayout): string[] {
   });
   if (gridBox.r > 1404 - 30 || gridBox.b > 1872 - 30) out.push('the grid leaves the page');
   // Every word of every clue is printed, once, in order.
-  const isClue = (t: TextItem) => t.gray === 0 && t.y > 90 && !(t.bold && /^\d+$/.test(t.text));
+  const isClue = (t: TextItem) => t.gray === 0 && t.y > TOP_BAR + 40 && !(t.bold && /^\d+$/.test(t.text));
   const printed = layout.pages.flatMap(page => texts(page).filter(isClue)).map(t => t.text).join('').replace(/\s/g, '');
   const wanted = (['across', 'down'] as const).map(d => (p.clues.some(c => c.dir === d) ? d.toUpperCase() : '') + p.clues.filter(c => c.dir === d).map(c => plainText(c.text)).join('')).join('') + (p.notes ? `NOTE${p.notes}` : '');
   if (printed !== wanted.replace(/\s/g, '')) out.push('the clues are not all printed, once and in order');
@@ -54,20 +55,52 @@ test.each(cases)('%s prints cleanly', (_name, file, style) => {
   const layout = print(puzzle, style);
   expect(problems(puzzle, layout)).toEqual([]);
   expect(layout.grid.cell).toBeGreaterThanOrEqual(MIN_SQUARE);
-  expect(layout.clueSize).toBeGreaterThanOrEqual(MIN_CLUE);
+  expect(layout.clueSize).toBeGreaterThanOrEqual(layout.style === 'one-page' ? MIN_CLUE_BESIDE : MIN_CLUE);
   const { style: got, grid, clueSize, squareMm, warnings, pages } = layout;
   expect({ style: got, grid, clueSize, squareMm: Number(squareMm.toFixed(1)), warnings, pages: pages.length }).toMatchSnapshot('shape');
   expect(pages.map(p => p.items.map(i => (i.kind === 'text' ? `${i.x},${i.y} ${i.size}${i.bold ? 'b' : ''}${i.italic ? 'i' : ''} ${i.text}` : i.kind === 'rect' ? `rect ${i.x},${i.y} ${i.w}×${i.h}` : i.kind === 'line' ? `line ${i.x1},${i.y1} ${i.x2},${i.y2} ${i.width}` : `circle ${i.cx},${i.cy} ${i.r}`)))).toMatchSnapshot('drawing');
 });
 
-test('squares are as large as the plan promises', () => {
+/** The same puzzle with every clue cut or padded to `k` times its length. */
+function clueLength(puzzle: Puzzle, k: number): Puzzle {
+  const filler = 'capital of the old kingdom near a river where it began its long run home before dark'.split(' ');
+  return {
+    ...puzzle,
+    clues: puzzle.clues.map((c, i) => {
+      let text = plainText(c.text);
+      const want = Math.max(4, Math.round(text.length * k));
+      for (let j = i; text.length < want; j++) text += ` ${filler[j % filler.length]}`;
+      return { ...c, text: text.slice(0, want).trim() };
+    }),
+  };
+}
+
+test('a daily puzzle has its grid and every clue on one page', () => {
   const fifteen = open('fifteen.puz').puzzle;
-  const split = print(fifteen);
-  expect(split.style).toBe('split');
-  expect(split.pages).toHaveLength(2);
-  expect(split.squareMm).toBeGreaterThanOrEqual(5.8);
-  expect(split.warnings).toEqual([]);
-  const large = print(fifteen, 'large-grid');
+  // Clues of 26 characters on average, then 30 and 34.
+  for (const k of [1, 1.15, 1.3]) {
+    const p = clueLength(fifteen, k);
+    const one = print(p);
+    expect(problems(p, one)).toEqual([]);
+    expect(one.style).toBe('one-page');
+    expect(one.pages).toHaveLength(1);
+    expect(one.grid.cell).toBeGreaterThanOrEqual(62);
+    expect(one.clueSize).toBeGreaterThanOrEqual(MIN_CLUE_BESIDE);
+    expect(one.warnings).toEqual([]);
+  }
+  expect(print(fifteen).clueSize).toBeGreaterThanOrEqual(26);
+});
+
+test('longer clues take a second page rather than smaller print', () => {
+  const wordy = print(clueLength(open('fifteen.puz').puzzle, 1.8));
+  expect(wordy.style).toBe('split');
+  expect(wordy.pages).toHaveLength(2);
+  expect(wordy.clueSize).toBeGreaterThanOrEqual(MIN_CLUE);
+  expect(wordy.warnings).toEqual([]);
+});
+
+test('squares are as large as the plan promises', () => {
+  const large = print(open('fifteen.puz').puzzle, 'large-grid');
   expect(large.squareMm).toBeGreaterThan(7.3);
   expect(large.pages).toHaveLength(2);
   for (const mini of ['five.puz', 'nine.puz']) {
@@ -75,9 +108,18 @@ test('squares are as large as the plan promises', () => {
     expect(one.pages).toHaveLength(1);
     expect(one.squareMm).toBeGreaterThan(9);
   }
+  // A Sunday grid takes the whole width, at the size the owner was fine with.
   const sunday = print(open('twenty-one.puz').puzzle);
-  expect(sunday.squareMm).toBeGreaterThan(5);
-  expect(sunday.warnings).toContain('small-squares');
+  expect(sunday.grid.cell).toBeGreaterThanOrEqual(62);
+  expect(sunday.warnings).toEqual([]);
+  const wide = print(buildFromRows(Array.from({ length: 22 }, () => 'A'.repeat(22))));
+  expect(wide.warnings).toContain('small-squares');
+});
+
+test('the top of the page can be given back where no bar covers it', () => {
+  const p = open('fifteen.puz').puzzle;
+  const high = layoutPuzzle(p, { ...NOMAD, topInset: 30 });
+  expect(high.grid.originY).toBe(print(p).grid.originY - TOP_BAR + 30);
 });
 
 test('a grid too large to write in is refused with a reason', () => {

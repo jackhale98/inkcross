@@ -1,4 +1,4 @@
-import {cellBox} from '@inkcross/core';
+import {cellBox, TOP_BAR} from '@inkcross/core';
 
 jest.mock('sn-plugin-lib', () => ({}));
 
@@ -25,6 +25,13 @@ test('everything printed is on the page', () => {
     expect(x).toBeLessThanOrEqual(1404);
     expect(y).toBeGreaterThanOrEqual(0);
     expect(y).toBeLessThanOrEqual(1872);
+  }
+});
+
+test('nothing is printed under the tablet\'s bar', () => {
+  for (const item of page.drawing.items) {
+    const top = item.kind === 'text' ? item.y - item.size * 0.75 : item.kind === 'line' ? Math.min(item.y1, item.y2) : item.kind === 'circle' ? item.cy - item.r : item.y;
+    expect(top).toBeGreaterThanOrEqual(TOP_BAR);
   }
 });
 
