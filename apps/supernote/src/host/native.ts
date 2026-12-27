@@ -20,6 +20,15 @@ export interface ImageMatch {
   fractionOver64?: number;
 }
 
+export interface NativeDownload {
+  /** Any status is an answer, also 404. */
+  status: number;
+  finalUrl: string;
+  /** Only content-type, etag, last-modified and retry-after. */
+  headers: Record<string, string>;
+  base64: string;
+}
+
 /** The parts of packages/host-android/src/main/java/com/inkcross/host/InkCrossNativeModule.kt used here. */
 export interface HostNative {
   API?: number;
@@ -39,13 +48,15 @@ export interface HostNative {
   compareImages(pathA: string, pathB: string): Promise<ImageMatch>;
   /** For each letter, the network's scores and then its features. Null for a dot. */
   readLetters(net: string, letters: number[][][]): Promise<(number[] | null)[]>;
+  /** HTTPS only. Rejects when no answer came, with the name of the exception as its code. */
+  download(url: string, headers: Record<string, string>, timeoutMs: number, maxBytes: number): Promise<NativeDownload>;
   toast(message: string): Promise<boolean>;
   deviceInfo(): Promise<Record<string, unknown>>;
   delay(ms: number): Promise<boolean>;
 }
 
 /** What the Kotlin side must at least offer. See API in InkCrossNativeModule.kt. */
-const NEEDED = 3;
+const NEEDED = 4;
 
 export function nativeModule(): HostNative {
   const found = NativeModules.InkCrossNative as HostNative | undefined;

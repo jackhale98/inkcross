@@ -5,10 +5,12 @@ import {step} from './log';
 import {nativeModule} from './native';
 import type {NoteHost, PageSize} from './NoteHost';
 
-const PERMISSIONS = [
+type Permission = readonly [name: string, why: string];
+const FILES: readonly Permission[] = [
   ['plugin.permission.FILE:READ', 'To find the puzzle files you copied to the tablet.'],
   ['plugin.permission.FILE:WRITE', 'To print puzzles into notes in Note/Crosswords.'],
-] as const;
+];
+const INTERNET: Permission = ['plugin.permission.INTERNET', 'To get puzzles from the sites you choose, when you ask for them.'];
 
 /** Used only when no note is open to measure. Device type 5 is the Manta. */
 const NOMAD: PageSize = {width: 1404, height: 1872};
@@ -26,7 +28,7 @@ export class SupernoteHost implements NoteHost {
   }
 
   async mayUseFiles(): Promise<boolean> {
-    for (const [name] of PERMISSIONS) {
+    for (const [name] of FILES) {
       if (!((await PluginManager.hasPermission(name)) > 0)) {
         return false;
       }
@@ -34,8 +36,11 @@ export class SupernoteHost implements NoteHost {
     return true;
   }
 
-  async askToUseFiles(): Promise<boolean> {
-    for (const [name, why] of PERMISSIONS) {
+  askToUseFiles = () => this.ask(FILES);
+  askToUseInternet = () => this.ask([INTERNET]);
+
+  private async ask(permissions: readonly Permission[]): Promise<boolean> {
+    for (const [name, why] of permissions) {
       if ((await PluginManager.hasPermission(name)) > 0) {
         continue;
       }

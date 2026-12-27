@@ -2,7 +2,7 @@ import {listed, type Library as Puzzles, type LibraryEntry} from '@inkcross/core
 import React, {useMemo, useState} from 'react';
 import {StyleSheet, Text, TouchableOpacity, View, type LayoutChangeEvent} from 'react-native';
 
-import {Button, Lines, mm, Thumb} from './ui';
+import {Button, Lines, mm, Pager, Thumb} from './ui';
 
 const ROW = 14;
 const THUMB = 10.5;
@@ -47,14 +47,16 @@ interface Props {
   year: number;
   onOpen: (entry: LibraryEntry) => void;
   onAdd: () => void;
+  /** Downloads, or the sources when none is on yet. */
+  onToday: () => void;
+  onSources: () => void;
   onSamples: () => void;
   /** Only while InkCross does not know the owner's handwriting. */
   onTeach?: () => void;
   onNotNow: () => void;
 }
 
-/** Pages instead of scrolling, because e-ink cannot scroll cleanly. */
-export function Library({library, lines, year, onOpen, onAdd, onSamples, onTeach, onNotNow}: Props) {
+export function Library({library, lines, year, onOpen, onAdd, onToday, onSources, onSamples, onTeach, onNotNow}: Props) {
   const [height, setHeight] = useState(0);
   const [wanted, setPage] = useState(0);
   const entries = useMemo(() => listed(library), [library]);
@@ -72,9 +74,16 @@ export function Library({library, lines, year, onOpen, onAdd, onSamples, onTeach
           </View>
         )}
         <Text style={styles.big}>No puzzles yet</Text>
-        <Lines lines={['Copy .puz or .ipuz files to Document/Crosswords or INBOX on this tablet. Then tap Add puzzles.']} />
+        <Lines
+          lines={[
+            'Choose the sites that InkCross may download puzzles from.',
+            'Or copy .puz or .ipuz files to Document/Crosswords or INBOX on this tablet, and tap Add my files.',
+          ]}
+        />
         <View style={styles.choices}>
-          <Button main label="Add puzzles" onPress={onAdd} />
+          <Button main label="Choose sites" onPress={onSources} />
+          <View style={styles.space} />
+          <Button label="Add my files" onPress={onAdd} />
           <View style={styles.space} />
           <Button label="Try three samples" onPress={onSamples} />
         </View>
@@ -83,6 +92,13 @@ export function Library({library, lines, year, onOpen, onAdd, onSamples, onTeach
   }
   return (
     <>
+      <View style={styles.actions}>
+        <Button main label="Get today’s puzzles" onPress={onToday} />
+        <View style={styles.space} />
+        <Button label="Add my files" onPress={onAdd} />
+        <View style={styles.space} />
+        <Button label="Sites" onPress={onSources} />
+      </View>
       {lines.length > 0 && (
         <View style={styles.notice}>
           <Lines lines={lines} />
@@ -102,18 +118,13 @@ export function Library({library, lines, year, onOpen, onAdd, onSamples, onTeach
       <View style={styles.list} onLayout={measure}>
         {height > 0 && entries.slice(page * perPage, (page + 1) * perPage).map(e => <Row key={e.id} entry={e} year={year} onOpen={onOpen} />)}
       </View>
-      {pages > 1 && (
-        <View style={styles.pager}>
-          <Button label="‹  Previous" off={page === 0} onPress={() => setPage(page - 1)} />
-          <Text style={styles.count}>{`${page + 1} of ${pages}`}</Text>
-          <Button label="Next  ›" off={page === pages - 1} onPress={() => setPage(page + 1)} />
-        </View>
-      )}
+      <Pager page={page} pages={pages} onPage={setPage} />
     </>
   );
 }
 
 const styles = StyleSheet.create({
+  actions: {flexDirection: 'row', paddingTop: mm(4), paddingBottom: mm(1)},
   list: {flex: 1, overflow: 'hidden'},
   row: {height: mm(ROW), flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1, borderColor: '#000'},
   words: {flex: 1, marginLeft: mm(4)},
@@ -123,8 +134,6 @@ const styles = StyleSheet.create({
   teach: {flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1, borderColor: '#000', paddingVertical: mm(3)},
   offer: {flex: 1, marginRight: mm(4)},
   notice: {borderLeftWidth: mm(1), borderColor: '#000', paddingLeft: mm(3), marginTop: mm(4), marginBottom: mm(1)},
-  pager: {flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingTop: mm(4)},
-  count: {fontSize: mm(3.2), color: '#000'},
   empty: {flex: 1, paddingTop: mm(6)},
   big: {fontFamily: 'serif', fontSize: mm(6), fontWeight: 'bold', color: '#000', marginTop: mm(4), marginBottom: mm(3)},
   choices: {flexDirection: 'row', marginTop: mm(7)},

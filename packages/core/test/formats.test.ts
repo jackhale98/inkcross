@@ -142,7 +142,7 @@ test('a wrong checksum is only a warning', () => {
 test('the kind of file is decided by its bytes', () => {
   expect(sniff(latin1('\ufeff'.replace('\ufeff', 'ï»¿') + '  {"version":'))).toBe('ipuz');
   expect(sniff(latin1('ipuz({'))).toBe('ipuz');
-  expect(sniff(latin1('PK\u0003\u0004....'))).toBe('jpz');
+  expect(sniff(latin1('PK\u0003\u0004....'))).toBe('zip');
   expect(sniff(latin1('<html>ACROSS'))).toBe('web-page');
   expect(sniff(latin1('hello'))).toBe('unknown');
   expect(sniff(new Uint8Array())).toBe('empty');

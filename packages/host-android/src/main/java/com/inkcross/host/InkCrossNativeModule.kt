@@ -20,7 +20,6 @@ import com.facebook.react.bridge.ReadableMap
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
-import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
 import java.util.concurrent.Executors
@@ -46,7 +45,7 @@ class InkCrossNativeModule(private val context: ReactApplicationContext) :
    * The tablet can keep the old native code in memory after an update. JavaScript compares this number with
    * the one it was written for. Raise it whenever a method is added or changed.
    */
-  override fun getConstants(): Map<String, Any> = mapOf("API" to 3)
+  override fun getConstants(): Map<String, Any> = mapOf("API" to 4)
 
   override fun invalidate() {
     worker.shutdown()
@@ -289,40 +288,24 @@ class InkCrossNativeModule(private val context: ReactApplicationContext) :
     return (gray * alpha + 255 * (255 - alpha)) / 255
   }
 
-  /** HTTPS GET, kept as bytes throughout. The answer is base64 plus the hash of what arrived. */
+  /**
+   * HTTPS GET, kept as bytes throughout. The answer is base64 plus the hash of what arrived. Any status is
+   * an answer, also 404. Only no answer at all is an error.
+   */
   @ReactMethod
   fun download(url: String, headers: ReadableMap, timeoutMs: Double, maxBytes: Double, promise: Promise) =
       work(promise, network) {
         val target = URL(url)
         require(target.protocol == "https") { "only https is allowed" }
-        val connection = target.openConnection() as HttpURLConnection
-        try {
-          connection.connectTimeout = timeoutMs.toInt()
-          connection.readTimeout = timeoutMs.toInt()
-          val names = headers.keySetIterator()
-          while (names.hasNextKey()) names.nextKey().let { connection.setRequestProperty(it, headers.getString(it)) }
-          val status = connection.responseCode
-          val stream = if (status >= 400) connection.errorStream else connection.inputStream
-          val body = ByteArrayOutputStream()
-          stream?.use {
-            val buffer = ByteArray(16384)
-            while (true) {
-              val n = it.read(buffer)
-              if (n < 0) break
-              require(body.size() + n <= maxBytes) { "larger than the limit of ${maxBytes.toLong()} bytes" }
-              body.write(buffer, 0, n)
-            }
-          }
-          val bytes = body.toByteArray()
-          Arguments.createMap().apply {
-            putInt("status", status)
-            putString("finalUrl", connection.url.toString())
-            putString("sha256", sha256(bytes))
-            putInt("size", bytes.size)
-            putString("base64", Base64.encodeToString(bytes, Base64.NO_WRAP))
-          }
-        } finally {
-          connection.disconnect()
+        val wanted = headers.entryIterator.asSequence().associate { it.key to it.value.toString() }
+        val answer = Http.get(target, wanted, timeoutMs.toInt(), maxBytes.toLong())
+        Arguments.createMap().apply {
+          putInt("status", answer.status)
+          putString("finalUrl", answer.finalUrl)
+          putMap("headers", Arguments.createMap().apply { answer.headers.forEach { (name, value) -> putString(name, value) } })
+          putString("sha256", sha256(answer.body))
+          putInt("size", answer.body.size)
+          putString("base64", Base64.encodeToString(answer.body, Base64.NO_WRAP))
         }
       }
 

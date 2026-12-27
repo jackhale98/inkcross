@@ -14,7 +14,8 @@
     "bump:app": "node tools/bump-version.mjs supernote",
     "bump:spike": "node tools/bump-version.mjs spike",
     "fixtures": "npm --prefix tools run -s fixtures",
-    "sample": "npm --prefix tools run -s sample"
+    "sample": "npm --prefix tools run -s sample",
+    "sources:check": "npm --prefix tools run -s sources"
   },
   "engines": {
     "node": ">=18"

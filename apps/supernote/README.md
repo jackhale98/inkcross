@@ -4,16 +4,39 @@ A library of crossword files on the tablet. Each puzzle is printed into a note o
 
 ## Steps for the owner
 
-1. Copy `InkCross.snplg` to the Nomad's `MyStyle` folder, and any `.puz` or `.ipuz` file to `INBOX` or `Document/Crosswords`.
+1. Copy `InkCross.snplg` to the Nomad's `MyStyle` folder.
 2. On the Nomad, open **Settings → Apps → Plugins → Add Plugin** and select InkCross. If you had an earlier build, restart the tablet.
 3. Open any note, tap **InkCross** in the toolbar and then **Teach it**. The letter sheet opens. Choose **Always allow** if the tablet asks.
 4. Write the alphabet in the squares, once or up to three times. Tap **Check** in the toolbar.
-5. Tap **InkCross**, then **Add puzzles**, then a puzzle. Its note opens with the grid and the clues printed in it.
-6. Solve. Tap **Check** whenever you like, on the page with the grid, and keep the pen up until the result appears. A triangle means wrong, and a "?" means InkCross could not read the letter.
-7. In the message that follows, tap **Go through them** to say what you wrote. InkCross learns from every answer.
-8. To check only a few squares, draw a lasso around them and tap **Check these**.
+5. Tap **InkCross**, then **Sites**, and turn on the sites you want. Tap **Get today’s puzzles**, and choose **Always allow** when the tablet asks about the internet. For puzzle files of your own, copy them to `INBOX` or `Document/Crosswords` and tap **Add my files**.
+6. Tap a puzzle. Its note opens with the grid and the clues printed in it.
+7. Solve. Tap **Check** whenever you like, on the page with the grid, and keep the pen up until the result appears. A triangle means wrong, and a "?" means InkCross could not read the letter.
+8. In the message that follows, tap **Go through them** to say what you wrote. InkCross learns from every answer.
+9. To check only a few squares, draw a lasso around them and tap **Check these**.
 
-If something goes wrong, tap **InkCross**, **More**, **Save a report**, and send back `Document/Crosswords/InkCross report.txt`. It has no puzzle titles, note names or handwriting in it.
+If something goes wrong, tap **InkCross**, **More**, **Save a report**, and send back `Document/Crosswords/InkCross report.txt`. It has no puzzle titles, note names, handwriting or web addresses you typed in it.
+
+## Downloads
+
+InkCross goes online only when you tap **Get today’s puzzles**, **Get 3** or **Try it**. Every site is off until you turn it on.
+
+| Site | What there is |
+|---|---|
+| Brendan Emmett Quigley | New crosswords on Mondays and Thursdays |
+| The Puzzle Pit | A new crossword on Mondays |
+| Kegler's Kryptics | A collection of cryptic crosswords, three at a time |
+
+**Get today’s puzzles** also brings what you missed in the last week, and asks first if that is more than three. Each puzzle is downloaded once and saved as soon as it arrives. If the Wi-Fi goes, tap again later and the rest comes.
+
+**Sites → Type an address** takes any `https` address of:
+
+- one `.puz`, `.ipuz` or zipped puzzle file
+- a page or a feed with links to puzzle files
+- a file with the date in its name, such as `https://example.com/puz/{yyyy}{MM}{dd}.puz`
+
+InkCross keeps such an address only if a puzzle really came from it.
+
+The puzzles belong to the people who made them. They are for your own solving, so please do not pass the files on. InkCross does not work with the New York Times or anything behind a login, and it says who it is to every site.
 
 ## Where things are
 
@@ -22,6 +45,7 @@ If something goes wrong, tap **InkCross**, **More**, **Save a report**, and send
 | Your notes | `Note/Crosswords`, named like `2026-12-26 Universal [xw-7f3a2c].note`. Move or rename them as you like, but keep the `xw-…` code. |
 | Puzzle files | `Document/Crosswords` and `INBOX`, with their subfolders, and the top level of `Document` and `EXPORT`. InkCross only reads them. |
 | The library | The plugin's private folder: `library/library.json`, and one file for each puzzle in `library/puzzles`. |
+| Your sites | `library/sources.json` in the same place: what you turned on, the addresses you typed, and which puzzles came already. |
 | Your letters | `library/letters.json` in the same place. **More → Forget my letters** removes them, also from the second copy. InkCross sends them nowhere, but a tablet that syncs its `Document` folder takes the second copy along. |
 | A second copy | `Document/Crosswords/Backup`, laid out the same. It is kept up to date, and read back when the library is new or damaged. |
 
@@ -35,7 +59,7 @@ It never deletes a note or a puzzle file, and never prints over a note that exis
 
 - `index.js` registers the buttons and the listeners, outside React.
 - `src/host` is the only code that talks to `sn-plugin-lib` and to the Kotlin module in `packages/host-android`. Every call has a time limit and leaves a line in the log.
-- `src/library` holds what the app does, with no screen code: saving, importing and printing.
+- `src/library` holds what the app does, with no screen code: saving, importing, downloading and printing. The sites themselves are in `packages/core/src/sources`.
 - `src/check` reads the page, compares and marks. It only sees the page through `src/host/PageHost.ts`, which offers no way to change handwriting.
 - `src/screens` and `App.tsx` are the screens. Lists turn pages, because e-ink does not scroll cleanly.
 - `__tests__/fakeTablet.ts` is a pretend tablet that runs all of it. It does not show how a real one behaves.

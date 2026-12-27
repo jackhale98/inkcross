@@ -1,4 +1,4 @@
-import type {LibraryEntry} from '@inkcross/core';
+import {localDay, type LibraryEntry} from '@inkcross/core';
 import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {StyleSheet, Text, View} from 'react-native';
 
@@ -6,10 +6,13 @@ import config from './PluginConfig.json';
 import {app, checker} from './src/app';
 import {errorText} from './src/host/errors';
 import {nativeModule} from './src/host/native';
+import type {SourceView, Today} from './src/library/Downloads';
 import type {OpenChoices, OpenResult} from './src/library/LibraryApp';
 import {COPY, shown} from './src/library/paths';
+import {Address} from './src/screens/Address';
 import {Library} from './src/screens/Library';
 import {Review} from './src/screens/Review';
+import {Sources} from './src/screens/Sources';
 import {onShown} from './src/screens/shown';
 import {Button, Lines, mm} from './src/screens/ui';
 
@@ -21,7 +24,10 @@ type Screen =
   | {at: 'more'}
   /** Squares that Check was unsure about, or marked wrong. */
   | {at: 'review'}
-  | {at: 'ask'; title: string; text: string; yes: string; go: () => void};
+  | {at: 'sources'}
+  /** Typing the address of a puzzle or a site. `start` is what did not work the last time. */
+  | {at: 'address'; start?: string}
+  | {at: 'ask'; title: string; text: string; yes: string; go: () => void; other?: {label: string; go: () => void}};
 
 const home = (): Screen => (checker.review ? {at: 'review'} : {at: 'library'});
 
@@ -120,18 +126,80 @@ export default function App(): React.JSX.Element {
     [run],
   );
 
+  /** Each change makes the screen flash, so not for every file. */
+  const counting = (doing: string) => {
+    let last = Date.now();
+    return (done: number, total: number) => {
+      if (Date.now() - last > 2000) {
+        last = Date.now();
+        setScreen({at: 'busy', text: `${doing} puzzle ${done + 1} of ${total}…`});
+      }
+    };
+  };
+
   const add = () =>
     run('Looking for puzzle files…', async () => {
-      let last = Date.now();
-      const said = await app.addPuzzles((done, total) => {
-        // Each change makes the screen flash, so not for every file.
-        if (Date.now() - last > 2000) {
-          last = Date.now();
-          setScreen({at: 'busy', text: `Adding puzzle ${done + 1} of ${total}…`});
-        }
-      });
-      setLines(said);
+      setLines(await app.addPuzzles(counting('Adding')));
       return {at: 'library'};
+    });
+
+  const show = (at: 'library' | 'sources' | 'address') => {
+    setLines([]);
+    setScreen({at});
+  };
+  /** Work on the list of sites, which is what shows afterwards. */
+  const onSites = (text: string, work: () => Promise<string[] | void>) =>
+    run(text, async () => {
+      setLines((await work()) ?? []);
+      return {at: 'sources'};
+    });
+
+  const today = () => {
+    if (!app.downloads.anyOn) {
+      show('sources');
+      setLines(['Turn on at least one site first.']);
+      return;
+    }
+    run('Looking for new puzzles…', async () => {
+      setLines([]);
+      const found: Today = await app.downloads.today(counting('Getting'));
+      if (found.kind === 'done') {
+        setLines(found.lines);
+        return {at: 'library'};
+      }
+      const get = (newestOnly: boolean) => () => {
+        run('Getting your puzzles…', async () => {
+          setLines(await found.get(newestOnly, counting('Getting')));
+          return {at: 'library'};
+        });
+      };
+      return {
+        at: 'ask',
+        title: 'Today’s puzzles',
+        text: found.sure
+          ? `There are ${found.count} new puzzles from the last week. Get them all?`
+          : `There are up to ${found.count} new puzzles from the last week. Get them all?`,
+        yes: 'Get them all',
+        go: get(false),
+        other: {label: 'Only the newest', go: get(true)},
+      };
+    });
+  };
+
+  const removeSite = (v: SourceView) =>
+    setScreen({
+      at: 'ask',
+      title: v.name,
+      text: 'Remove this site from your list? The puzzles you got from it stay.',
+      yes: 'Remove it',
+      go: () => onSites('Removing…', () => app.downloads.remove(v.id)),
+    });
+
+  const tryAddress = (address: string) =>
+    run('Trying this address…', async () => {
+      const {ok, lines: said} = await app.downloads.add(address);
+      setLines(said);
+      return ok ? {at: 'library'} : {at: 'address', start: address};
     });
 
   const teach = () =>
@@ -152,21 +220,18 @@ export default function App(): React.JSX.Element {
     <View style={styles.page}>
       <View style={styles.head}>
         <Text style={styles.name}>Crosswords</Text>
-        {screen.at === 'library' && app.library.entries.length > 0 && (
-          <>
-            <Button main label="Add puzzles" onPress={add} />
-            <View style={styles.space} />
-          </>
-        )}
         {screen.at === 'library' && (
           <>
             <Button label="More" onPress={() => setScreen({at: 'more'})} />
             <View style={styles.space} />
           </>
         )}
-        {screen.at === 'more' && (
+        {(screen.at === 'more' || screen.at === 'sources' || screen.at === 'address') && (
           <>
-            <Button main label="Back to your puzzles" onPress={() => setScreen({at: 'library'})} />
+            <Button
+              label={screen.at === 'address' ? 'Back to the sites' : 'Back to your puzzles'}
+              onPress={() => show(screen.at === 'address' ? 'sources' : 'library')}
+            />
             <View style={styles.space} />
           </>
         )}
@@ -192,6 +257,8 @@ export default function App(): React.JSX.Element {
           year={new Date().getFullYear()}
           onOpen={open}
           onAdd={add}
+          onToday={today}
+          onSources={() => show('sources')}
           onSamples={tell('Adding three samples…', () => app.addSamples())}
           onTeach={app.letters.offerSheet ? teach : undefined}
           onNotNow={() => app.letters.notNow().then(() => setScreen({at: 'library'}))}
@@ -205,10 +272,31 @@ export default function App(): React.JSX.Element {
           <View style={styles.choices}>
             <Button main label={screen.yes} onPress={screen.go} />
             <View style={styles.space} />
+            {screen.other && (
+              <>
+                <Button label={screen.other.label} onPress={screen.other.go} />
+                <View style={styles.space} />
+              </>
+            )}
             <Button label="Not now" onPress={() => setScreen({at: 'library'})} />
           </View>
         </View>
       )}
+
+      {screen.at === 'sources' && (
+        <Sources
+          views={app.downloads.views}
+          lines={lines}
+          year={new Date().getFullYear()}
+          onTurn={(id, on) => app.downloads.turn(id, on).then(() => show('sources'))}
+          onMore={v => onSites(`Getting puzzles from ${v.name}…`, () => app.downloads.more(v.id, counting('Getting')))}
+          onRemove={removeSite}
+          onAddress={() => show('address')}
+          onToday={app.downloads.anyOn ? today : undefined}
+        />
+      )}
+
+      {screen.at === 'address' && <Address key={screen.start} start={screen.start} lines={lines} today={localDay(new Date())} onTry={tryAddress} />}
 
       {screen.at === 'review' && checker.review && (
         <Review

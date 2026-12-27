@@ -4,12 +4,13 @@
   "author": "InkCross",
   "iconPath": "assets/icon.png",
   "versionName": "0.1.0",
-  "versionCode": "3",
+  "versionCode": "4",
   "pluginID": "f0yrctt4twp51ri2",
   "pluginKey": "InkCross",
   "jsMainPath": "index",
   "uses-permissions": [
     "plugin.permission.FILE:READ",
-    "plugin.permission.FILE:WRITE"
+    "plugin.permission.FILE:WRITE",
+    "plugin.permission.INTERNET"
   ]
 }

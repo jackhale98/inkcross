@@ -1,11 +1,12 @@
 import type {InkStroke} from '@inkcross/core';
 import React, {memo, useState} from 'react';
-import {StyleSheet, Text, TouchableOpacity, View} from 'react-native';
+import {StyleSheet, Text, View} from 'react-native';
 
 import type {Question, Review as Questions} from '../check/Checker';
-import {Button, Lines, mm} from './ui';
+import {Button, Key, Lines, mm} from './ui';
 
 const KEYS = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'];
+const KEY_WIDTH = `${100 / 9}%` as const;
 const PICTURE = 34;
 
 /** The owner's ink, drawn with plain views so that no picture file is needed. */
@@ -43,12 +44,6 @@ const Ink = memo(function Ink({strokes, size}: {strokes: InkStroke[]; size: numb
   });
   return <View style={[styles.picture, {width: size, height: size}]}>{lines}</View>;
 });
-
-const Key = ({label, big, onPress}: {label: string; big?: boolean; onPress: () => void}) => (
-  <TouchableOpacity activeOpacity={1} accessibilityRole="button" style={[styles.key, big && styles.bigKey]} onPress={onPress}>
-    <Text style={[styles.letter, big && styles.bigLetter]}>{label}</Text>
-  </TouchableOpacity>
-);
 
 interface Props {
   review: Questions;
@@ -108,7 +103,7 @@ export function Review({review, onDone}: Props) {
       </View>
       <View style={styles.keys}>
         {KEYS.map(k => (
-          <Key key={k} label={k} onPress={() => press(k)} />
+          <Key key={k} label={k} width={KEY_WIDTH} onPress={() => press(k)} />
         ))}
       </View>
       <View style={styles.choices}>
@@ -133,10 +128,6 @@ const styles = StyleSheet.create({
   guesses: {flexDirection: 'row', alignItems: 'center', marginTop: mm(3)},
   word: {flex: 1, fontSize: mm(6), fontWeight: 'bold', color: '#000'},
   keys: {flexDirection: 'row', flexWrap: 'wrap', marginTop: mm(6)},
-  key: {width: `${100 / 9}%`, height: mm(11), borderWidth: 1, borderColor: '#000', alignItems: 'center', justifyContent: 'center'},
-  bigKey: {width: mm(14), height: mm(14), marginRight: mm(3), borderWidth: 2},
-  letter: {fontSize: mm(4.4), color: '#000'},
-  bigLetter: {fontSize: mm(7), fontWeight: 'bold'},
   choices: {flexDirection: 'row', marginTop: mm(6)},
   space: {width: mm(3)},
 });

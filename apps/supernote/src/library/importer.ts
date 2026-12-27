@@ -96,7 +96,7 @@ const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? on
 export function importMessage(r: ImportResult): string[] {
   const lines: string[] = [];
   if (r.added) {
-    lines.push(`Added ${count(r.added, 'puzzle')}.${r.left ? ` There are ${r.left} more. Tap Add puzzles again.` : ''}`);
+    lines.push(`Added ${count(r.added, 'puzzle')}.${r.left ? ` There are ${r.left} more. Tap Add my files again.` : ''}`);
   } else if (r.found === 0) {
     lines.push('No puzzle files found. Copy .puz or .ipuz files to Document/Crosswords or INBOX.');
   } else if (r.failed.length === 0) {

@@ -2,6 +2,7 @@ import {
   addEntry,
   codeInName,
   emptyLibrary,
+  entryOf,
   findEntry,
   LayoutError,
   noteCode,
@@ -20,6 +21,7 @@ import {errorText} from '../host/errors';
 import {note, openLog, readLog, step, stoppedDuring} from '../host/log';
 import {nativeModule} from '../host/native';
 import type {NoteHost} from '../host/NoteHost';
+import {Downloads} from './Downloads';
 import {importFiles, importMessage, readPuzzleFile} from './importer';
 import {Letters} from './letters';
 import {COPY, NOTES, REPORT, shown} from './paths';
@@ -48,6 +50,7 @@ export class LibraryApp {
   private store: Store | null = null;
   private printer: Printer | null = null;
   private hand: Letters | null = null;
+  private net: Downloads | null = null;
   private dir = '';
   /** Set by the screen that is showing, to hear of changes it did not ask for. */
   changed: () => void = () => undefined;
@@ -76,6 +79,8 @@ export class LibraryApp {
   forgetLetters = (): Promise<string[]> => this.inTurn(() => this.forgetLettersNow());
   /** After a check, when nobody is waiting. */
   backUp = (): Promise<void> => this.inTurn(async () => ((await this.host.mayUseFiles()) ? this.bringBack().then(() => this.copyQuietly()) : undefined));
+  /** One downloaded puzzle. False if it is here already. Only this waits its turn, so a slow site never holds up Check. */
+  keep = (puzzle: Puzzle): Promise<boolean> => this.inTurn(() => this.keepNow(puzzle));
   /** On request, so this one says how it went. */
   writeCopy = (): Promise<string[]> => this.inTurn(() => this.writeCopyNow());
   /** For sending back when something goes wrong. Holds no titles, no note names and no handwriting. */
@@ -95,6 +100,13 @@ export class LibraryApp {
     const hand = new Letters(`${this.dir}/library`, COPY);
     await hand.load();
     this.hand = hand;
+    const net = new Downloads(
+      {keep: this.keep, backUp: this.backUp, askToUseInternet: () => this.host.askToUseInternet(), now: this.now},
+      `${this.dir}/library`,
+      COPY,
+    );
+    await net.load();
+    this.net = net;
     this.store = store;
     const lines: string[] = [];
     if (await this.host.mayUseFiles().catch(() => false)) {
@@ -119,6 +131,12 @@ export class LibraryApp {
       throw new Error('InkCross has not finished starting.');
     }
     return this.hand;
+  }
+  get downloads(): Downloads {
+    if (!this.net) {
+      throw new Error('InkCross has not finished starting.');
+    }
+    return this.net;
   }
   samples = (): LetterSample[] => samplesFor(this.letters.known);
   mayUseFiles = (): Promise<boolean> => this.host.mayUseFiles().catch(() => false);
@@ -191,6 +209,7 @@ export class LibraryApp {
   private async bringBack(): Promise<string[]> {
     try {
       await this.letters.merge();
+      await this.downloads.merge();
       const {library, back} = await this.parts().store.mergeCopy(this.library);
       this.library = library;
       return back ? [`Brought back ${back === 1 ? '1 puzzle' : `${back} puzzles`} from the copy in ${shown(COPY)}.`] : [];
@@ -205,6 +224,7 @@ export class LibraryApp {
     await this.parts()
       .store.writeCopy(this.library)
       .then(() => this.letters.writeCopy())
+      .then(() => this.downloads.writeCopy())
       .catch(e => note(`the copy could not be written: ${errorText(e)}`));
   }
 
@@ -220,6 +240,18 @@ export class LibraryApp {
       await this.copyQuietly();
     }
     return [...back, ...importMessage(result)];
+  }
+
+  private async keepNow(puzzle: Puzzle): Promise<boolean> {
+    if (findEntry(this.library, puzzle.id)) {
+      return false;
+    }
+    const {store} = this.parts();
+    // The puzzle first, so that the list never names one that is not there.
+    await store.savePuzzle(puzzle);
+    this.library = addEntry(this.library, entryOf(puzzle, this.now().toISOString()));
+    await store.save(this.library);
+    return true;
   }
 
   private async addSamplesNow(): Promise<string[]> {
@@ -300,6 +332,7 @@ export class LibraryApp {
     try {
       const n = await this.parts().store.writeCopy(this.library);
       await this.letters.writeCopy();
+      await this.downloads.writeCopy();
       return [`Copied ${n === 1 ? '1 puzzle' : `${n} puzzles`} to ${shown(COPY)}.`];
     } catch (e) {
       return ['The copy could not be written.', errorText(e)];
@@ -313,7 +346,9 @@ export class LibraryApp {
     try {
       const device = await nativeModule().deviceInfo();
       const started = this.library.entries.filter(e => e.note).length;
-      const head = {version: this.version, at: this.now().toISOString(), puzzles: this.library.entries.length, started, device};
+      // Which sources are on and how they did. An address of the owner's own stays out.
+      const sources = this.downloads.views.map(({id, on, status}) => ({id, on, ok: status?.ok}));
+      const head = {version: this.version, at: this.now().toISOString(), puzzles: this.library.entries.length, started, sources, device};
       await nativeModule().writeText(REPORT, `${JSON.stringify(head, null, 2)}\n\n${await readLog()}`);
       return ['Saved the report. Send back this file:', shown(REPORT)];
     } catch (e) {

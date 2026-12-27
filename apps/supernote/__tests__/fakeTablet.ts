@@ -46,6 +46,7 @@ const emptyNote = (pages: string[], ink: string[] = []): FakeNote => ({
 
 export interface Behaviour {
   refusePermission?: boolean;
+  refuseInternet?: boolean;
   /** createNote says no to pictures from the plugin's own folder. */
   refusePrivatePictures?: boolean;
   /** createNote says yes to them, and leaves the page blank. */
@@ -64,7 +65,17 @@ export class FakeTablet {
   files = new Map<string, {text: string; modified: number}>();
   notes = new Map<string, FakeNote>();
   granted = false;
+  online = false;
   asked = 0;
+  /** What each address answers: a file, a status, or a full answer. Anything else on the web is a 404. */
+  web = new Map<string, string | Uint8Array | number | {status: number; headers?: Record<string, string>; body?: string}>();
+  wifi = true;
+  /** The Wi-Fi goes off after this many downloads. */
+  wifiLasts = Infinity;
+  /** Every address that was asked for, with the headers. */
+  requests: {url: string; headers: Record<string, string>}[] = [];
+  /** The plugin is killed after this many files: nothing it does afterwards ever answers. */
+  livesFor = Infinity;
   current: string | null = `${STORAGE}/Note/Shopping.note`;
   opened: string[] = [];
   savedNotes: (string | null)[] = [];
@@ -162,8 +173,28 @@ export class FakeTablet {
     this.put(path, text);
   }
 
+  /** As HttpURLConnection does it: the name of the exception is the code. */
+  private noAnswer = (code: string) => Promise.reject(Object.assign(new Error('no answer'), {code}));
+
   native = {
-    API: 3,
+    API: 4,
+    download: async (url: string, headers: Record<string, string>, _timeoutMs: number, maxBytes: number) => {
+      if (!this.online) {
+        return this.noAnswer('SecurityException');
+      }
+      this.requests.push({url, headers});
+      await new Promise(r => setImmediate(r));
+      if (!this.wifi || this.wifiLasts-- <= 0) {
+        return this.noAnswer('UnknownHostException');
+      }
+      const found = this.web.get(url) ?? 404;
+      const answer = typeof found === 'number' ? {status: found} : typeof found === 'object' && 'status' in found ? found : {status: 200, body: found};
+      const body = Buffer.from((answer as {body?: string | Uint8Array}).body ?? '');
+      if (body.length > maxBytes) {
+        return this.noAnswer('IllegalArgumentException');
+      }
+      return {status: answer.status, finalUrl: url, headers: ('headers' in answer && answer.headers) || {}, sha256: '', size: body.length, base64: body.toString('base64')};
+    },
     exists: async (path: string) => this.exists(path),
     readText: async (path: string) => {
       if (path.startsWith(STORAGE) && !this.granted) {
@@ -179,6 +210,9 @@ export class FakeTablet {
       return text;
     },
     writeText: async (path: string, text: string) => {
+      if (this.livesFor-- <= 0) {
+        return new Promise<number>(() => undefined);
+      }
       this.writeFile(path, text);
       return text.length;
     },
@@ -256,9 +290,13 @@ export class FakeTablet {
       },
       getPluginDirPath: async () => PRIVATE,
       getDeviceType: async () => 4,
-      hasPermission: async () => (this.granted ? 2 : 0),
-      requestPermission: async () => {
+      hasPermission: async (name: string) => ((name.endsWith('INTERNET') ? this.online : this.granted) ? 2 : 0),
+      requestPermission: async (name: string) => {
         this.asked++;
+        if (name.endsWith('INTERNET')) {
+          this.online = !this.how.refuseInternet;
+          return this.online ? 2 : 0;
+        }
         this.granted = !this.how.refusePermission;
         return this.granted ? 2 : 0;
       },

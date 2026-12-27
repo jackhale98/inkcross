@@ -76,7 +76,7 @@ inkcross/
   packages/core/          Pure TypeScript. No React, Node, DOM or SDK imports.
     src/model.ts
     src/formats/          puz.ts, ipuz.ts, sniff.ts   (jpz later)
-    src/sources/          types.ts, registry.ts, pipeline.ts, one file per source
+    src/sources/          types.ts, builders.ts, registry.ts, pipeline.ts, own.ts, memory.ts
     src/layout/           page layout → draw list
     src/ink/              stroke-to-square assignment, rasteriser, recognisers
     src/game/             check, reveal, completion, stats
@@ -86,7 +86,7 @@ inkcross/
     index.js              buttons and listeners, at module scope
     src/host/             NoteHost.ts, SupernoteHost.ts, native.ts, log.ts
     src/library/          saving, importing, printing, and what each button does
-    src/screens/          Library, and later Sources and Settings
+    src/screens/          Library, Sources, Address, Review, and later Settings
     __tests__/            fakeTablet.ts stands in for the SDK and the Kotlin module
   apps/spike/             the Gate 1 probe plugin (kept for diagnostics)
   apps/pwa/               Phase 7
@@ -150,6 +150,8 @@ inkcross/
 | 45 | A button registered with type 2 and `editDataTypes: [0]` shows up in the lasso toolbar, and `getLassoRect` then gives the selection in page pixels. | DOC, ASSUMED on the Nomad | **Check these** picks the squares whose middle is in that box. |
 | 46 | `showRattaDialog` answers true for the right button. At Gate 1 it answered true twice, but not which button was pressed. | ASSUMED | The right button is **Go through them**. If the left one also says true, the review opens when it should not. |
 | 47 | `clearLayerElements` changes the saved file and not the screen, and `reloadFile` shows the file and drops what was not saved. | FIELD, fits GATE 1 | Always save right before a reload, and reload between clearing and the next save. The pretend tablet in the tests behaves this way. A stroke that ends between that save and the reload is lost, and a plugin cannot prevent it. So Check asks for the pen to stay up, and does not touch the page at all if a pen was used since it started. |
+| 48 | The internet needs `plugin.permission.INTERNET` in `PluginConfig.json`, which InkCross first declares in versionCode 4. An update from a build without it is asked about it like a new install. | DOC, second part ASSUMED | Asked for at the first download, and separate from the question about files. |
+| 49 | Nothing in the docs or the SDK says that a text field in a plugin gets a keyboard. | DOC (silent) | Addresses are typed on keys we draw ourselves. |
 
 ---
 
@@ -244,27 +246,26 @@ export interface PageHost {
 One pipeline serves the plugin, the PWA and the tests:
 
 ```
-list → afterList → beforeFetch → fetch → afterFetch → sniff → parse
-     → validate → afterParse → de-duplicate → store → onImported
+list → afterList → beforeFetch → fetch → afterFetch
+     → parse (sniff, unzip, validate, tidy) → onImported (de-duplicate, store)
 ```
 
 ```ts
 // packages/core/src/sources/types.ts
-import type { Puzzle } from '../model';
-
 export interface HttpRequest {
-  url: string; // https only
+  /** https only. */
+  url: string;
   headers?: Record<string, string>;
-  timeoutMs?: number; // default 15000
-  maxBytes?: number; // default 5 MB
+  maxBytes?: number;
 }
 export interface HttpResponse {
   status: number;
   finalUrl: string;
+  /** Names in lower case. */
   headers: Record<string, string>;
   bytes: Uint8Array;
 }
-/** Injected. The plugin, the PWA and the tests each supply their own. */
+/** Injected. The tablet, the web app and the tests each bring their own. Rejects with a SourceError when no answer came. */
 export interface HttpClient {
   get(req: HttpRequest): Promise<HttpResponse>;
 }
@@ -277,72 +278,107 @@ export interface PuzzleRef {
   title?: string;
   date?: string;
   url: string;
+  /** Worked out from the date. Whether there is a puzzle shows only when it is asked for. */
+  guess?: true;
+}
+
+/** What a page said the last time, so that it only has to be sent again when it changed. */
+export interface Listing {
+  /** Newest first. */
+  refs: PuzzleRef[];
+  etag?: string;
+  lastModified?: string;
 }
 
 export interface SourceInfo {
   id: string;
   name: string;
   homepage: string;
-  /** 0 = Sunday. Empty = no fixed schedule. */
-  days: number[];
-  /** IANA zone in which "today's puzzle" rolls over. */
-  timeZone: string;
-  hosting: 'publisher' | 'mirror' | 'local' | 'user';
+  /** For the owner: what there is, and how often. */
+  about: string;
+  /** 'regular' brings new puzzles now and then. 'collection' has many old ones, handed out a few at a time. */
+  kind: 'regular' | 'collection';
+  hosting: 'publisher' | 'mirror' | 'user';
   enabledByDefault: boolean;
-  /** Set only after a person has read the site's terms. Required to ship. */
+  /** Set only after a person has read the site's terms. Nothing may be on by default without it. */
   termsReviewed?: { on: string; by: string; note: string };
+}
+
+export interface ListQuery {
+  /** ISO dates, both included. */
+  from: string;
+  to: string;
+  http: HttpClient;
+  last?: Listing;
 }
 
 export interface PuzzleSource {
   readonly info: SourceInfo;
-  list(q: { from: string; to: string; http: HttpClient }): Promise<PuzzleRef[]>;
+  list(q: ListQuery): Promise<Listing>;
   fetch(ref: PuzzleRef, http: HttpClient): Promise<HttpResponse>;
 }
 
 export type SourceErrorCode =
-  | 'offline' | 'timeout' | 'not-published' | 'blocked'
-  | 'rate-limited' | 'layout-changed' | 'bad-file' | 'too-large';
+  | 'offline'
+  | 'timeout'
+  | 'not-published'
+  | 'blocked'
+  | 'rate-limited'
+  | 'site-down'
+  | 'layout-changed'
+  | 'bad-file'
+  | 'too-large';
 
 export class SourceError extends Error {
-  constructor(readonly code: SourceErrorCode, message: string, readonly retryAfterMs?: number) {
+  constructor(
+    readonly code: SourceErrorCode,
+    message?: string /* what the owner can do */,
+    readonly retryAfterMs?: number,
+  ) {
     super(message);
+    this.name = 'SourceError';
   }
 }
 
-/** Extension points. Hooks run in registration order and may be async. */
+/** Extension points for whoever runs the downloads. All may be async. */
 export interface PipelineHooks {
-  /** Drop or reorder candidates, e.g. "minis only". */
-  afterList?(refs: PuzzleRef[]): PuzzleRef[] | Promise<PuzzleRef[]>;
-  /** Return false to skip, e.g. already downloaded or on metered Wi-Fi. */
-  beforeFetch?(ref: PuzzleRef): boolean | Promise<boolean>;
-  /** Fix up a known quirk in one publisher's files before parsing. */
+  /** Drop or reorder what a source offers. */
+  afterList?(refs: PuzzleRef[], source: PuzzleSource): PuzzleRef[] | Promise<PuzzleRef[]>;
+  /** Return false to skip. */
+  beforeFetch?(ref: PuzzleRef, source: PuzzleSource): boolean | Promise<boolean>;
+  /** Fix up a known quirk before parsing. */
   afterFetch?(ref: PuzzleRef, bytes: Uint8Array): Uint8Array | Promise<Uint8Array>;
-  /** Tidy titles, strip HTML from clues, add a date. */
-  afterParse?(puzzle: Puzzle, ref: PuzzleRef): Puzzle | Promise<Puzzle>;
-  /** Side effects only: create the note, refresh the list. */
-  onImported?(puzzle: Puzzle): void | Promise<void>;
-  onError?(ref: PuzzleRef, error: SourceError): void;
+  /** Store it. One puzzle at a time, so that whatever arrived is kept if the connection breaks. */
+  onImported?(puzzle: import('../model').Puzzle, ref: PuzzleRef): void | Promise<void>;
+  onError?(source: PuzzleSource, error: SourceError, ref?: PuzzleRef): void | Promise<void>;
 }
 ```
 
 **Adding a source should take one file and one registry line.** Provide two ready-made builders so most sources need no custom code:
 
-- `datedUrlSource({ info, urlTemplate, startDate })` for predictable addresses such as `https://example.com/puz/{yyyy}{MM}{dd}.puz`
-- `pageLinkSource({ info, pageUrl, match })` for "find the newest `.puz` link on this page"
+- `datedUrlSource({ info, urlTemplate })` for predictable addresses such as `https://example.com/puz/{yyyy}{MM}{dd}.puz`
+- `pageLinkSource({ info, pageUrl, match })` for a page or an RSS or Atom feed that links to its puzzles
 
-Expose the first one in Settings as **Add your own source**: a name, a URL pattern and publishing days. That lets the owner add a feed without a new build. Accept only `https`, preview the resolved URL, and test it once before saving.
+Both are behind **Type an address** on the Sites screen, which is this plan's "Add your own source". That lets the owner add a feed without a new build. It accepts only `https`, previews the resolved URL, and is kept only if a puzzle really came from it. The name is the site's own, and publishing days turned out not to be needed.
+
+*Changed while building:* no time zones, because the caller says what day it is for the owner, and feeds may run a day ahead. No separate step for tidying, because the parsers do that. The sources share one file, `registry.ts`, since each is only an entry there.
 
 ### Sources
 
 | Source | Method | Status | Default |
 |---|---|---|---|
-| Files in `Document/Crosswords/Import` | Folder scan | The foundation. Must always work. | On |
-| Paste a `.puz` or `.ipuz` link | Direct fetch | Build first | On |
-| Brendan Emmett Quigley, Mon and Thu | `pageLinkSource` on `https://brendanemmettquigley.com/` | Seen 26 and 27 Dec 2026: the author's home page links a `.puz` under `/files/`. The site's robots rules allow it. | On after terms review |
+| Files in `Document/Crosswords` or `INBOX` | Folder scan | The foundation. Must always work. | On |
+| Type a `.puz`, `.ipuz` or `.zip` link | Direct fetch | Built, with keys of our own | On |
+| Brendan Emmett Quigley, Mon and Thu | `pageLinkSource` on the feed, `https://brendanemmettquigley.com/feed/`, which gives titles and dates | **Built.** Opened by our own code on 27 Dec 2026 with `npm run sources:check`. The site's robots rules allow it. | Off until terms review |
+| The Puzzle Pit, Mondays | `pageLinkSource` on `https://thepuzzlepit.com/feed/`. Each puzzle is a `.puz` in a `.zip`. | **Built.** Opened the same day. The site's robots rules allow it. | Off until terms review |
 | Crosshare daily minis and puzzles by link | Month page `https://crosshare.org/dailyminis/{year}/{month}`, then `https://crosshare.org/api/puz/{id}` | Used by two open-source apps, not tested here. **Crosshare's robots rules refused our automated check, so ask its maintainers first.** | Off until they agree |
-| Kegler's Kryptics, cryptic crosswords by Ron Sweet | `pageLinkSource` on `https://kegler.gitlab.io/Block_style/`, listing every link and not only the newest | Seen 27 Dec 2026: the page links 93 `.puz` files, and `packages/core` opened the one we tried. A collection, not a daily puzzle. The bar-style page has no `.puz` files. The site states no terms beyond "Copyright © Kegler", and invites e-mail. | Off until terms review |
+| Kegler's Kryptics, cryptic crosswords by Ron Sweet | `pageLinkSource` on `https://kegler.gitlab.io/Block_style/`, handing out three at a time | **Built.** Opened on 27 Dec 2026. The page links 93 `.puz` files. A collection, not a daily puzzle. Its files explain every answer in their notes, so InkCross leaves out notes that do that. The bar-style page has no `.puz` files. The site states no terms beyond "Copyright © Kegler", and invites e-mail. | Off until terms review |
 | Universal, daily | `https://herbach.dnsalias.com/uc/uc{yy}{MM}{dd}.puz` | Linked by Daily Crossword Links for 25 Dec 2026, and answered with a real `.puz` on 27 Dec. A volunteer mirror, not the publisher. **Its robots rules refuse every automated visitor, as Crosshare's do, so ask the person who runs it first.** | Off until they agree |
 | Universal Sunday, Washington Post Sunday, Jonesin' | Same mirror: `uc/ucs…`, `WaPo/wp…`, `Jonesin/jz…` | Patterns seen in another app's code, not tested. The same robots rules apply. | Off until they agree |
+
+**Club 72 is not in the list.** Its files are on Dropbox, whose robots rules turn away apps. The owner can download them in a browser and tap **Add my files**.
+
+**Signing in to the New York Times was asked for on 27 December 2026, and stays out.** Its [terms](https://thenewyorktimeshelpcenter.helpjuice.com/115014893428-Terms-of-Service) (effective 20 January 2026) forbid giving a login to anyone else (6.1) and collecting content by automated means without written consent (4.1), and say that accounts that share a login may be cancelled. InkCross would also have to keep a password or a session key on the tablet. Users would carry that risk, so no build does this.
 
 **Cryptic Cru Archives is not in the list.** The owner asked for it on 27 Dec 2026, but its old home (`theworld.com/~wij/puzzles/cru/`) is gone. The copy Forkyz points to is on `archive.nytimes.com` and its puzzles are on `www.nytimes.com`, which section 1 rules out. Add it only if it turns up elsewhere, or if the owner changes that rule.
 
@@ -564,7 +600,7 @@ Then update section 3, write `docs/gate-1.md` with the measurements and decision
 - Clear per-source status: ready, not published yet, failed and why
 - Tests use recorded response shapes with invented puzzle content. `npm run sources:check` contacts the real sites and is run by hand only, never in automated builds.
 
-**Done when:** at least one publisher source works on the Nomad, and unplugging Wi-Fi mid-download leaves nothing broken.
+**Done when:** at least one publisher source works on the Nomad, and unplugging Wi-Fi mid-download leaves nothing broken. Built on 27 December 2026 as versionCode 4, and waiting for the owner to try both. The tests cut the connection after every request, and stop the plugin after every file it writes.
 
 ### Phase 6: Polish
 

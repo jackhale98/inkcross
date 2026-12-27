@@ -33,6 +33,7 @@ Run these from the repository root.
 | `npm run build:try-out` | Builds the browser page in `apps/try-out/build`, for trying the handwriting without a tablet |
 | `npm run fixtures` | Rewrites the test puzzles in `packages/core/test/fixtures`, and the samples inside the plugins |
 | `npm run sample` | Draws the sample pages into `docs/sample` |
+| `npm run sources:check` | Tries every download source against the real sites. By hand only, never in a build. |
 | `node tools/check-docs.mjs --write` | Copies the rules and facts below from `PLAN.md` |
 
 Needs Node 18 or later, JDK 17, and the Android SDK with platform 35 and build tools 35.0.0. The first build also downloads the NDK. The apps were created with:
@@ -55,7 +56,7 @@ npx @react-native-community/cli init spike \
 
 ## Where the project is
 
-Phases 0 to 2 are done, and the Gate 1 results are in `docs/gate-1.md`. Phase 3 is done: the owner confirmed it on the Nomad, see `docs/gate-2.md`. Phase 4 (Check, the letter reader and the letter sheet) is built, and nothing of it has run on the Nomad yet. **Stopped at Gate 3: the owner solves one full puzzle.**
+Phases 0 to 2 are done, and the Gate 1 results are in `docs/gate-1.md`. Phase 3 is done: the owner confirmed it on the Nomad, see `docs/gate-2.md`. Phase 4 (Check, the letter reader and the letter sheet) and Phase 5 (downloads) are built, and nothing of them has run on the Nomad yet. **Stopped at Gate 3: the owner solves one full puzzle.** Phase 5 is done when the owner confirms that a site works there and that losing Wi-Fi breaks nothing.
 
 ## What we know, and how well
 
@@ -113,4 +114,6 @@ This is section 3 of `PLAN.md`. Change it there.
 | 45 | A button registered with type 2 and `editDataTypes: [0]` shows up in the lasso toolbar, and `getLassoRect` then gives the selection in page pixels. | DOC, ASSUMED on the Nomad | **Check these** picks the squares whose middle is in that box. |
 | 46 | `showRattaDialog` answers true for the right button. At Gate 1 it answered true twice, but not which button was pressed. | ASSUMED | The right button is **Go through them**. If the left one also says true, the review opens when it should not. |
 | 47 | `clearLayerElements` changes the saved file and not the screen, and `reloadFile` shows the file and drops what was not saved. | FIELD, fits GATE 1 | Always save right before a reload, and reload between clearing and the next save. The pretend tablet in the tests behaves this way. A stroke that ends between that save and the reload is lost, and a plugin cannot prevent it. So Check asks for the pen to stay up, and does not touch the page at all if a pen was used since it started. |
+| 48 | The internet needs `plugin.permission.INTERNET` in `PluginConfig.json`, which InkCross first declares in versionCode 4. An update from a build without it is asked about it like a new install. | DOC, second part ASSUMED | Asked for at the first download, and separate from the question about files. |
+| 49 | Nothing in the docs or the SDK says that a text field in a plugin gets a keyboard. | DOC (silent) | Addresses are typed on keys we draw ourselves. |
 <!-- /copy:facts -->

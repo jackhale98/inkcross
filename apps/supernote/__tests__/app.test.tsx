@@ -12,9 +12,9 @@ const fixture = (name: string) => new Uint8Array(readFileSync(join(__dirname, '.
 test('the first screen says what to do, and the samples fill the library', async () => {
   const r = await openApp(new FakeTablet());
   expect(allText(r)).toContain('No puzzles yet');
-  expect(buttons(r)).toEqual(['More', 'Close', 'Add puzzles', 'Try three samples']);
+  expect(buttons(r)).toEqual(['More', 'Close', 'Choose sites', 'Add my files', 'Try three samples']);
   await press(r, 'Try three samples');
-  expect(buttons(r).slice(0, 3)).toEqual(['Add puzzles', 'More', 'Close']);
+  expect(buttons(r).slice(0, 5)).toEqual(['More', 'Close', 'Get today’s puzzles', 'Add my files', 'Sites']);
   expect(allText(r)).toEqual(expect.arrayContaining(['Tiny One', 'Lunch Break', 'First Page']));
 });
 
@@ -62,7 +62,7 @@ test('the list turns pages instead of scrolling', async () => {
     tablet.putPuzzle(`${STORAGE}/INBOX/${n}.ipuz`, ipuz(n));
   }
   const r = await openApp(tablet);
-  await press(r, 'Add puzzles');
+  await press(r, 'Add my files');
   const shown = () => allText(r).filter(t => /^Puzzle \d/.test(t));
   const all = shown();
   expect(all.length).toBeGreaterThan(3);
@@ -75,11 +75,11 @@ test('the list turns pages instead of scrolling', async () => {
 
 test('old native code asks for a restart, and trying again works after it', async () => {
   const tablet = new FakeTablet();
-  tablet.native.API = 2;
+  tablet.native.API = 3;
   const r = await openApp(tablet);
   expect(allText(r).join(' ')).toMatch(/InkCross was updated\. Restart the tablet/);
   expect(allText(r)).not.toContain('No puzzles yet');
-  tablet.native.API = 3;
+  tablet.native.API = 4;
   await press(r, 'Try again');
   expect(allText(r)).toContain('No puzzles yet');
 });
@@ -89,7 +89,7 @@ test('coming back to the library clears old messages, and the first showing does
   tablet.putPuzzle(`${STORAGE}/INBOX/nine.puz`, fixture('nine.puz'));
   const r = await openApp(tablet);
   const {viewState}: typeof import('../src/screens/shown') = require('../src/screens/shown');
-  await press(r, 'Add puzzles');
+  await press(r, 'Add my files');
   act(() => viewState(2));
   await settle(r);
   expect(allText(r)).toContain('Added 1 puzzle.');
@@ -112,6 +112,50 @@ test('the copy and the report can be asked for', async () => {
   await press(r, 'More');
   await press(r, 'Save a report');
   expect(allText(r)).toContain('Document/Crosswords/InkCross report.txt');
+});
+
+test('sites are off until the owner turns one on, and then one tap brings the week', async () => {
+  const tablet = new FakeTablet();
+  const item = (n: number, day: string) => `<item><title>CROSSWORD #${n}</title><pubDate>${day}</pubDate><description><![CDATA[<a href="/files/${n}.puz">PUZ</a>]]></description></item>`;
+  const days = [0, 1, 2, 3].map(n => new Date(Date.now() - n * 86400000).toUTCString());
+  tablet.web.set('https://brendanemmettquigley.com/feed/', `<rss>${days.map((d, n) => item(n, d)).join('')}</rss>`);
+  ['fifteen.puz', 'nine.puz', 'five.puz'].forEach((f, n) => tablet.web.set(`https://brendanemmettquigley.com/files/${n}.puz`, fixture(f)));
+  const r = await openApp(tablet);
+  await press(r, 'Try three samples');
+  await press(r, 'Get today’s puzzles');
+  expect(allText(r)).toContain('Turn on at least one site first.');
+  expect(tablet.requests).toEqual([]);
+  expect(buttons(r)).toEqual(['Back to your puzzles', 'Close', 'Off', 'Get 3', 'Type an address']);
+  await press(r, 'Off');
+  expect(buttons(r)).toContain('On');
+  await press(r, 'Get today’s puzzles');
+  expect(allText(r)).toContain('There are 4 new puzzles from the last week. Get them all?');
+  expect(buttons(r)).toEqual(['Close', 'Get them all', 'Only the newest', 'Not now']);
+  await press(r, 'Only the newest');
+  expect(allText(r)).toEqual(expect.arrayContaining(['Got 1 puzzle.', 'First Page']));
+  expect(tablet.requests).toHaveLength(2);
+});
+
+test('an address is typed with our own keys, and a wrong one can be mended', async () => {
+  const tablet = new FakeTablet();
+  tablet.web.set('https://my-site.com/a.puz', fixture('nine.puz'));
+  const r = await openApp(tablet);
+  await press(r, 'Choose sites');
+  await press(r, 'Type an address');
+  expect(buttons(r)).not.toContain('Try it');
+  const type = async (...keys: string[]) => {
+    for (const k of keys) {
+      await press(r, k);
+    }
+  };
+  await type(...'my-sit', 'Capitals', 'E', 'Undo', 'Capitals', 'e', '.com', '/', 'b', '.puz');
+  expect(allText(r)).toEqual(expect.arrayContaining(['https://my-site.com/b.puz▏', 'This is one puzzle. InkCross will download it.']));
+  await press(r, 'Try it');
+  expect(allText(r)).toEqual(expect.arrayContaining(['https://my-site.com/b.puz▏', 'There is no puzzle at this address.']));
+  await type('Undo', 'Undo', 'Undo', 'Undo', 'Undo', 'a', '.puz', 'Try it');
+  expect(allText(r)).toEqual(expect.arrayContaining(['Added “Lunch Break”.', 'Lunch Break']));
+  await type('Sites', 'Type an address', ...'x', '.com', '/', '{yyyy}', '{MM}', '{dd}', '.puz');
+  expect(allText(r).some(t => /^For today: https:\/\/x\.com\/\d{8}\.puz$/.test(t))).toBe(true);
 });
 
 test('the letter sheet is offered until it is filled in or turned down, and stays under More', async () => {

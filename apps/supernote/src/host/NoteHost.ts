@@ -3,13 +3,14 @@ export interface PageSize {
   height: number;
 }
 
-/** The only door to sn-plugin-lib. Tests put __tests__/fakeTablet.ts behind it. Phase 4 adds reading ink and drawing marks. */
+/** The only door to sn-plugin-lib. Tests put __tests__/fakeTablet.ts behind it. */
 export interface NoteHost {
   /** The plugin's own folder. Needs no permission. It is not known to survive an uninstall. */
   privateDir(): Promise<string>;
   mayUseFiles(): Promise<boolean>;
   /** Shows the tablet's own questions if they have not been answered with "always". */
   askToUseFiles(): Promise<boolean>;
+  askToUseInternet(): Promise<boolean>;
   pageSize(): Promise<PageSize>;
   /** One picture for each page. Fails if a note is already there. */
   createNote(path: string, pagePngs: string[]): Promise<void>;
