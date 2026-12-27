@@ -1,0 +1,98 @@
+# Checks every push. On main it also puts the finished plugin on the Releases page,
+# once for each versionCode in apps/spike/PluginConfig.json (`npm run bump:spike` raises it).
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: '**/package-lock.json'
+      - run: npm run setup
+      - run: npm run check
+      - run: npm run build:try-out
+
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      build: ${{ steps.version.outputs.build }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: '**/package-lock.json'
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: gradle
+      - name: Install the Android platform and build tools
+        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"'
+      - run: npm run setup
+      - run: npm run check:native
+      - run: npm run build:spike
+      - name: Read the version
+        id: version
+        run: |
+          jq -r '"version=\(.versionName)", "build=\(.versionCode)"' apps/spike/PluginConfig.json >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: InkCrossSpike
+          path: apps/spike/build/outputs/InkCrossSpike.snplg
+          if-no-files-found: error
+
+  release:
+    needs: [check, package]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.package.outputs.version }}
+      BUILD: ${{ needs.package.outputs.build }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: InkCrossSpike
+          path: out
+      - name: Release this build, unless it is out already
+        run: |
+          tag="spike-$BUILD"
+          if gh release view "$tag" > /dev/null 2>&1; then
+            echo "::notice::Build $BUILD is already released. To release a new one, run 'npm run bump:spike' and push."
+            exit 0
+          fi
+          {
+            echo "Download \`InkCrossSpike.snplg\` below. Nothing else is needed on the tablet."
+            awk '/^## /{on = ($0 == "## Steps for the owner"); next} on' apps/spike/README.md
+            echo "SHA-256: \`$(sha256sum out/InkCrossSpike.snplg | cut -d' ' -f1)\`"
+          } > notes.md
+          gh release create "$tag" out/InkCrossSpike.snplg \
+            --target "$GITHUB_SHA" \
+            --title "InkCross Spike $VERSION (build $BUILD)" \
+            --notes-file notes.md

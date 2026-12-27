@@ -9,6 +9,7 @@
     "check": "node tools/run-all.mjs",
     "check:native": "node tools/test-native.mjs spike",
     "build:spike": "node tools/build-plugin.mjs spike",
+    "build:try-out": "node apps/try-out/build.mjs",
     "bump:spike": "node tools/bump-version.mjs spike",
     "fixtures": "npm --prefix tools run -s fixtures",
     "sample": "npm --prefix tools run -s sample"

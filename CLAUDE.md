@@ -29,6 +29,7 @@ Run these from the repository root.
 | `npm run check:native` | Runs the Kotlin page renderer on real Android drawing code, without a tablet |
 | `npm run build:spike` | Builds `apps/spike/build/outputs/InkCrossSpike.snplg` and inspects what is inside |
 | `npm run bump:spike` | Raises `versionCode`. Do this before every build given to the owner. |
+| `npm run build:try-out` | Builds the browser page in `apps/try-out/build`, for trying the handwriting without a tablet |
 | `npm run fixtures` | Rewrites the test puzzles in `packages/core/test/fixtures`, and the sample inside the spike |
 | `npm run sample` | Draws the sample pages into `docs/sample` |
 | `node tools/check-docs.mjs --write` | Copies the rules and facts below from `PLAN.md` |
@@ -44,6 +45,8 @@ npx @react-native-community/cli init spike \
 
 - `packages/core` is plain TypeScript with no dependencies and no React, Node, DOM or SDK imports. Lint enforces that.
 - `apps/spike` is the Gate 1 probe plugin. Its `buildPlugin.sh` is the official script with changes marked `InkCross:`.
+- `apps/try-out` is a browser page that runs the real core. It says nothing about how the tablet behaves.
+- `.github/workflows/build.yml` checks every push. On `main` it releases the plugin as `spike-<versionCode>`, and skips a number that is already out. So raise the number with `npm run bump:spike` whenever the plugin changes.
 - Each package has its own lockfile. Never hoist, because the official build script scans the app's own `node_modules`.
 
 ## Where the project is
