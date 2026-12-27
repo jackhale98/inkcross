@@ -1,4 +1,4 @@
-import {addEntry, findEntry, LibraryError, readLibrary, readPuzzle, setNote, type Library, type Puzzle} from '@inkcross/core';
+import {addEntry, findEntry, LibraryError, patchEntry, readLibrary, readPuzzle, setNote, type Library, type Puzzle} from '@inkcross/core';
 
 import {errorText} from '../host/errors';
 import {note} from '../host/log';
@@ -120,6 +120,9 @@ export class Store {
       if (here) {
         if (entry.note && !here.note) {
           merged = setNote(merged, entry.id, entry.note);
+        }
+        if (entry.tags && !here.tags) {
+          merged = patchEntry(merged, entry.id, {tags: entry.tags});
         }
         continue;
       }

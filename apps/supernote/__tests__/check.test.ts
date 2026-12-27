@@ -441,3 +441,43 @@ test('letters survive a fresh install, and can be forgotten for good', async () 
   expect(third.app.letters.count).toBe(0);
   expect(third.app.letters.offerSheet).toBe(true);
 });
+
+describe('a rebus square', () => {
+  /** The whole word, small and side by side, as people squeeze it in. */
+  const squeezed = (grid: GridGeometry, cell: number, word: string): InkStroke[] => {
+    const box = cellBox(grid, cell);
+    const room = (box.right - box.left) * 0.86;
+    let at = 0;
+    const strokes = [...word].flatMap((letter, n) => {
+      const one = inSquare(grid, cell, letter);
+      const xs = one.flatMap(s => s.points.map(p => p.x));
+      const from = at;
+      at += Math.max(...xs) - Math.min(...xs) + 4;
+      return one.map(s => ({id: `${n}-${s.id}`, points: s.points.map(p => ({x: from + p.x - Math.min(...xs), y: p.y - box.top}))}));
+    });
+    const k = Math.min(1, room / at);
+    return strokes.map(s => ({...s, points: s.points.map(p => ({x: box.left + 4 + p.x * k, y: box.top + 14 + p.y * k}))}));
+  };
+  const rebus = async () => {
+    const s = await solving('rebus.puz');
+    await s.teach();
+    const cell = s.white.find(c => s.answer(c).length > 1)!;
+    return {...s, cell, word: s.answer(cell)};
+  };
+
+  test('takes the whole word or its first letter, and nothing else', async () => {
+    const whole = await rebus();
+    whole.tablet.write(squeezed(whole.grid, whole.cell, whole.word));
+    await whole.checker.check();
+    expect(whole.tablet.boxes).toEqual([`1 of ${whole.white.length} filled. None wrong so far.`]);
+    const first = await rebus();
+    first.fill([first.cell], () => first.word[0]!);
+    await first.checker.check();
+    expect(first.marked()).toEqual([]);
+    const wrong = await rebus();
+    wrong.tablet.write(squeezed(wrong.grid, wrong.cell, [...wrong.word].reverse().join('')));
+    await wrong.checker.check();
+    expect(wrong.marked()).toEqual([`wrong ${wrong.cell}`]);
+    expect(wrong.checker.review).toBeNull();
+  });
+});

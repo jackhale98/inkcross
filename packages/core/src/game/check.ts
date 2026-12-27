@@ -68,15 +68,13 @@ export interface CheckResult {
 
 function judge(cell: Cell, puzzle: Puzzle, reading: string | null, typed: boolean): Verdict {
   if (puzzle.solutionState !== 'present' || cell.solution === undefined) return 'unjudged';
-  const answer = cell.solution;
-  if (typed && reading !== null) {
-    const said = plain(reading);
-    return said === plain(answer) || (answer.length > 1 && said === plain(answer)[0]) ? 'right' : 'wrong';
-  }
-  // An answer such as "7" cannot come out of an A–Z recogniser, so a reading proves nothing.
-  const wanted = plainLetter([...answer][0]!);
-  if (wanted === null || reading === null) return 'unsure';
-  return reading === wanted ? 'right' : 'wrong';
+  if (reading === null) return 'unsure';
+  const answer = plain(cell.solution);
+  const said = plain(reading);
+  // A rebus may be written in full or as its first letter.
+  if (said === answer || (cell.solution.length > 1 && said === answer[0])) return 'right';
+  // An answer such as "7" cannot come out of an A–Z recogniser, so its reading proves nothing.
+  return typed || /^[A-Z]+$/.test(answer) ? 'wrong' : 'unsure';
 }
 
 export function checkPuzzle(puzzle: Puzzle, input: CheckInput): CheckResult {

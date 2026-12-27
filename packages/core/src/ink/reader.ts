@@ -5,6 +5,7 @@
 import { inkKey } from './assign';
 import { LETTER_MIXING } from './letterNet.data';
 import type { NetReading } from './letterNet';
+import { lettersIn } from './parts';
 import type { InkStroke, LetterGuess, LetterRecognizer, LetterSample } from './types';
 
 /** Runs the network: in TypeScript with LetterNet, or in Kotlin on the tablet. Null for a dot. */
@@ -44,6 +45,13 @@ function direction(feature: Float32Array): Float32Array {
   for (const v of feature) sum += v * v;
   const length = Math.sqrt(sum) || 1;
   return feature.map(v => v / length);
+}
+
+/** The best reading of each letter, joined. Nothing at all when one of them cannot be read. */
+function together(letters: LetterGuess[]): LetterGuess {
+  const best = letters.map(l => l.candidates[0]);
+  if (best.some(b => !b)) return { candidates: [] };
+  return { candidates: [{ letter: best.map(b => b!.letter).join(''), confidence: best.reduce((all, b) => all * b!.confidence, 1) }] };
 }
 
 export class LetterReader implements LetterRecognizer {
@@ -89,9 +97,17 @@ export class LetterReader implements LetterRecognizer {
     return keys.map(k => this.seen.get(k) ?? null);
   }
 
+  /** Several letters in one square come back as one word, as sure as all of them together. */
   async recognize(cells: { cellIndex: number; strokes: InkStroke[] }[]): Promise<Map<number, LetterGuess>> {
-    const readings = await this.readings(cells.map(c => c.strokes));
-    return new Map(cells.map((c, i) => [c.cellIndex, this.mix(readings[i]!, this.known)]));
+    const parts = cells.map(c => lettersIn(c.strokes));
+    const readings = await this.readings(parts.flat());
+    let at = 0;
+    return new Map(
+      cells.map((c, i) => {
+        const letters = parts[i]!.map(() => this.mix(readings[at++]!, this.known));
+        return [c.cellIndex, letters.length === 1 ? letters[0]! : together(letters)];
+      }),
+    );
   }
 
   /** Reads each sample with the help of all the others, to find the ones that look like something else. */

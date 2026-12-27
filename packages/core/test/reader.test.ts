@@ -9,6 +9,7 @@ import {
   LetterReader,
   lettersKnown,
   letterPicture,
+  lettersIn,
   markPath,
   readHandwriting,
   samplesFor,
@@ -201,4 +202,44 @@ test('marks are whole numbers inside the corner of their square', () => {
       expect(p.y).toBeLessThan(146 + 62 + 31);
     }
   }
+});
+
+describe('several letters in one square', () => {
+  /** Side by side and small, as somebody writes a rebus. */
+  const word = (text: string, gap = 12): InkStroke[] => {
+    let at = 0;
+    const strokes = [...text].flatMap((ch, n) => {
+      const { strokes: one } = written.find(w => w.letter === ch)!;
+      const xs = one.flatMap(s => s.points.map(p => p.x));
+      const ys = one.flatMap(s => s.points.map(p => p.y));
+      const scale = 100 / (Math.max(...ys) - Math.min(...ys));
+      const from = at;
+      at += (Math.max(...xs) - Math.min(...xs)) * scale + gap;
+      return moved(one, p => ({ x: from + (p.x - Math.min(...xs)) * scale, y: (p.y - Math.min(...ys)) * scale })).map(s => ({ ...s, id: `${n}-${s.id}` }));
+    });
+    return moved(strokes, p => ({ x: 300 + p.x * (56 / at), y: 420 + p.y * (56 / at) }));
+  };
+
+  test('are taken apart and read as one word', async () => {
+    const reader = new LetterReader(run);
+    for (const text of ['STAR', 'ONE', 'HEART']) {
+      expect(lettersIn(word(text)).map(l => l[0]!.id[0])).toEqual([...text].map((_, i) => `${i}`));
+      const [guess] = await read(reader, [{ letter: '', strokes: word(text) }]);
+      expect(guess!.candidates.map(c => c.letter)).toEqual([text]);
+      expect(settle(guess)).toBe(text);
+    }
+  });
+
+  test('a single letter stays whole, also a wide one in many strokes', () => {
+    expect(written.filter(w => lettersIn(w.strokes).length !== 1).map(w => w.letter)).toEqual([]);
+    const upright = (x: number): InkStroke => ({ id: `${x}`, points: [{ x, y: 0 }, { x, y: 30 }] });
+    const h = [upright(0), upright(44), { id: 'bar', points: [{ x: 1, y: 15 }, { x: 43, y: 15 }] }];
+    expect(lettersIn(h)).toEqual([h]);
+    expect(lettersIn([])).toEqual([[]]);
+  });
+
+  test('one that cannot be read leaves the whole word unread', async () => {
+    const reader = new LetterReader(async list => (await run(list)).map((r, i) => (i === 1 ? null : r)));
+    expect((await read(reader, [{ letter: '', strokes: word('ONE') }]))[0]).toEqual({ candidates: [] });
+  });
 });

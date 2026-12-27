@@ -45,7 +45,7 @@ class InkCrossNativeModule(private val context: ReactApplicationContext) :
    * The tablet can keep the old native code in memory after an update. JavaScript compares this number with
    * the one it was written for. Raise it whenever a method is added or changed.
    */
-  override fun getConstants(): Map<String, Any> = mapOf("API" to 4)
+  override fun getConstants(): Map<String, Any> = mapOf("API" to 5)
 
   override fun invalidate() {
     worker.shutdown()
@@ -175,6 +175,10 @@ class InkCrossNativeModule(private val context: ReactApplicationContext) :
       }
 
   @ReactMethod
+  fun listFolders(root: String, limit: Double, promise: Promise) =
+      work(promise) { Arguments.fromList(HostFiles.folders(File(root), limit.toInt())) }
+
+  @ReactMethod
   fun clearPrints(dir: String, promise: Promise) =
       work(promise) { HostFiles.clearPrints(File(dir), context.filesDir) }
 
@@ -295,10 +299,7 @@ class InkCrossNativeModule(private val context: ReactApplicationContext) :
   @ReactMethod
   fun download(url: String, headers: ReadableMap, timeoutMs: Double, maxBytes: Double, promise: Promise) =
       work(promise, network) {
-        val target = URL(url)
-        require(target.protocol == "https") { "only https is allowed" }
-        val wanted = headers.entryIterator.asSequence().associate { it.key to it.value.toString() }
-        val answer = Http.get(target, wanted, timeoutMs.toInt(), maxBytes.toLong())
+        val answer = fetch(url, headers, timeoutMs, maxBytes)
         Arguments.createMap().apply {
           putInt("status", answer.status)
           putString("finalUrl", answer.finalUrl)
@@ -307,6 +308,23 @@ class InkCrossNativeModule(private val context: ReactApplicationContext) :
           putInt("size", answer.body.size)
           putString("base64", Base64.encodeToString(answer.body, Base64.NO_WRAP))
         }
+      }
+
+  private fun fetch(url: String, headers: ReadableMap, timeoutMs: Double, maxBytes: Double): Http.Answer {
+    val target = URL(url)
+    require(target.protocol == "https") { "only https is allowed" }
+    val wanted = headers.entryIterator.asSequence().associate { it.key to it.value.toString() }
+    return Http.get(target, wanted, timeoutMs.toInt(), maxBytes.toLong())
+  }
+
+  /** HTTPS GET into a file. The file only appears when all of it arrived and has the hash that was promised. */
+  @ReactMethod
+  fun downloadTo(url: String, headers: ReadableMap, timeoutMs: Double, maxBytes: Double, sha256: String, path: String, promise: Promise) =
+      work(promise, network) {
+        val answer = fetch(url, headers, timeoutMs, maxBytes)
+        check(answer.status == 200) { "the site answered ${answer.status}" }
+        check(sha256(answer.body) == sha256) { "this is not the file that was promised" }
+        writeAtomically(File(path), answer.body).toDouble()
       }
 
   /** A wait that does not depend on JavaScript timers, which stall while the plugin view is closed. */

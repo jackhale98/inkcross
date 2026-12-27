@@ -9,6 +9,8 @@ const USER_AGENT = 'InkCross/0.1 (personal crossword app)';
 /** For making the connection and for each wait after that. The Kotlin side also ends a download that takes three times as long. */
 const LIMIT = 15000;
 const MAX_BYTES = 5 * 1024 * 1024;
+/** A package is larger than any puzzle, so it may take up to three minutes in all. */
+const LONG_LIMIT = 60000;
 
 /** The Kotlin module names the exception it met. */
 function reason(e: unknown): SourceError {
@@ -22,6 +24,9 @@ function reason(e: unknown): SourceError {
   }
   if (code === 'IllegalArgumentException') {
     return is('too-large');
+  }
+  if (code === 'IllegalStateException') {
+    return is('site-down', 'The download did not arrive in one piece. Try again.');
   }
   // Everything else is a connection that was not there or did not last.
   return is('offline');
@@ -40,3 +45,12 @@ export const tabletHttp: HttpClient = {
     }
   },
 };
+
+/** Into a file of its own. Nothing appears there unless all of it is what was promised. */
+export async function tabletSave(url: string, sha256: string, maxBytes: number, path: string): Promise<void> {
+  try {
+    await step('download the new version', LONG_LIMIT * 4, () => nativeModule().downloadTo(url, {'User-Agent': USER_AGENT}, LONG_LIMIT, maxBytes, sha256, path));
+  } catch (e) {
+    throw reason(e);
+  }
+}

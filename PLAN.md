@@ -99,7 +99,7 @@ inkcross/
 
 ## 3. What we know, and how well
 
-**SDK** = read in the SDK or template source. **DOC** = official docs. **FIELD** = reported by other plugin authors on real devices. **GATE 1** = measured on the owner's Nomad on 27 December 2026, see `docs/gate-1.md`. **GATE 2** = confirmed there the same day with the app itself, see `docs/gate-2.md`. **ASSUMED** = must be tested.
+**SDK** = read in the SDK or template source. **DOC** = official docs. **FIELD** = reported by other plugin authors on real devices. **GATE 1** = measured on the owner's Nomad on 27 December 2026, see `docs/gate-1.md`. **GATE 2** = confirmed there the same day with the app itself, see `docs/gate-2.md`. What the owner said about build 4 is in `docs/gate-3.md`. **ASSUMED** = must be tested.
 
 | # | Fact | Basis | What it means |
 |---|---|---|---|
@@ -152,6 +152,11 @@ inkcross/
 | 47 | `clearLayerElements` changes the saved file and not the screen, and `reloadFile` shows the file and drops what was not saved. | FIELD, fits GATE 1 | Always save right before a reload, and reload between clearing and the next save. The pretend tablet in the tests behaves this way. A stroke that ends between that save and the reload is lost, and a plugin cannot prevent it. So Check asks for the pen to stay up, and does not touch the page at all if a pen was used since it started. |
 | 48 | The internet needs `plugin.permission.INTERNET` in `PluginConfig.json`, which InkCross first declares in versionCode 4. An update from a build without it is asked about it like a new install. | DOC, second part ASSUMED | Asked for at the first download, and separate from the question about files. |
 | 49 | An ordinary React Native `TextInput` brings up the tablet's own keyboard in a plugin view. Two published plugins use one. SuperFun moves its fields up by the keyboard's height, and by 42% of the screen on an older tablet that reports no height. The official docs do not mention it. | FIELD | Use `TextInput`, and keep what matters in the upper half of the screen. |
+| 50 | The SDK has no call that installs or updates a plugin. The documented way is a package in `MyStyle`, then **Settings → Apps → Plugins → Add Plugin**. | SDK, DOC | InkCross can fetch its own next version into `MyStyle`. The last tap is the owner's. |
+| 51 | `renameToFile` replaces a file that has the new name already, without a word. `makeDir` makes the folders above it too. | SDK | Look first, and never move onto a name that is taken. |
+| 52 | A plugin can move a note that is not open, and the tablet shows and opens it in its new folder. | ASSUMED | **Move notes** leaves the open note where it is, and looks for every other one by its code afterwards. |
+| 53 | **Add Plugin** takes a package called `InkCross-5.snplg` as an update of InkCross, because the plugin's ID counts and not the file's name. | ASSUMED | A failed download never harms an older package. If the name matters, save as `InkCross.snplg`. |
+| 54 | React Native text grows with the tablet's own font size unless `allowFontScaling` is false. The owner found the text of build 4 very large. Whether that was the reason is not known. | SDK (React Native 0.79 source), cause ASSUMED | All text goes through `Words` in `src/screens/ui.tsx`, which ignores the tablet's size and has three of its own. |
 
 ---
 
@@ -495,6 +500,8 @@ Build in this order and measure each on the owner's own writing:
 
 **Rebus squares:** accept the full string or its first letter. Offer typed entry in the plugin view.
 
+*Added in versionCode 5:* a word written small in one square is taken apart into its letters, each is read by the network, and the word counts only if every letter was read. Taking apart looks at the ink and never at the answer, so it happens in every square that holds something much wider than tall. Measured on 300 words put together from the capitals of 20 writers in the UJI set, squeezed into a square of the size we print: 258 read right, 4 sure and wrong, 38 unsure. With the letters closer together it was 244, 7 and 49. Of 3,120 single capitals, 3 were taken apart by mistake. The network had seen these writers in training, and a program put the words together, so real ones may do worse. Before this, every such word was a "?".
+
 ---
 
 ## 9. Phases
@@ -591,7 +598,7 @@ Then update section 3, write `docs/gate-1.md` with the measurements and decision
 
 - *Added at the owner's request:* a letter sheet for teaching any user's handwriting, and a screen to go through unsure and wrong squares, both moved here from Phase 6
 
-**Done when:** replay tests on the owner's exported strokes meet the section 8 targets, and no code path edits or deletes the user's strokes. **Gate 3: the owner solves one full puzzle.** Built on 27 December 2026 as versionCode 3, and waiting for Gate 3. The replay met the target for letters read right, but not the one for being confidently wrong. See section 8.
+**Done when:** replay tests on the owner's exported strokes meet the section 8 targets, and no code path edits or deletes the user's strokes. **Gate 3: the owner solves one full puzzle.** Built on 27 December 2026 as versionCode 3, and waiting for Gate 3. The replay met the target for letters read right, but not the one for being confidently wrong. See section 8. The owner tried versionCode 4 and said that it works well. What that leaves open is in `docs/gate-3.md`.
 
 ### Phase 5: Downloads
 
@@ -608,6 +615,13 @@ Then update section 3, write `docs/gate-1.md` with the measurements and decision
 - Solve time from pen activity, with gaps over two minutes excluded, since timers are unreliable
 - Statistics by size and weekday. Streaks are optional and off by default.
 - Settings: layout style, clue text size, marks on or off, sources
+
+*Built early, at the owner's request (27 December 2026, versionCode 5):*
+
+- Three text sizes for the app's own screens. The middle one is the default and is 80% of what versionCode 4 had.
+- A choice of folder inside `Note` for new notes, and **Move notes** for the ones already there. It never replaces a note and never moves the open one.
+- A calendar, and a filter by progress, difficulty, site and tags. The owner sets the difficulty and the tags, because puzzle files do not say how hard they are.
+- New versions: InkCross asks GitHub for the newest release, at most once a day and only when the owner gets puzzles, or when asked under **More**. It downloads the package to `MyStyle` after a yes, and keeps it only if its SHA-256 is the one GitHub lists.
 
 ### Phase 7: PWA
 

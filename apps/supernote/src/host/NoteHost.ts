@@ -20,6 +20,10 @@ export interface NoteHost {
   pageShows(path: string, page: number, png: string, scratch: string): Promise<boolean>;
   /** For a note of ours that came out wrong and has nothing written in it. It is renamed, never deleted. */
   setAside(path: string): Promise<void>;
+  /** The note behind our screen, or null when there is none. Fails when the tablet cannot say. */
+  noteOpenNow(): Promise<string | null>;
+  /** Gives a note another place. Fails if something is there already. */
+  moveNote(from: string, to: string): Promise<void>;
   /**
    * Saves the note that is open now, opens this one and closes the plugin's view. If it is open already,
    * only the view closes, unless the note was `justMade` and so cannot be what is on the screen.

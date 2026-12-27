@@ -49,6 +49,11 @@ test('a rebus takes its first letter or the whole of it', () => {
   p.cells[0]!.solution = 'HEART';
   expect(run(p, new Map([[0, sure('H')]])).verdicts[0]).toBe('right');
   expect(run(p, new Map([[0, sure('T')]])).verdicts[0]).toBe('wrong');
+  // Written small, all in one square.
+  expect(['HEART', 'HEAT', 'EART'].map(w => run(p, new Map([[0, sure(w)]])).verdicts[0])).toEqual(['right', 'wrong', 'wrong']);
+  expect(run(p, new Map([[1, sure('BE')]])).verdicts[1]).toBe('wrong');
+  p.cells[2]!.solution = 'R2D2';
+  expect(['R', 'RD', 'T'].map(w => run(p, new Map([[2, sure(w)]])).verdicts[2])).toEqual(['right', 'unsure', 'unsure']);
   const typed = (s: string) => checkPuzzle(p, { written: [], guesses: new Map(), confirmed: new Map([[0, s]]) }).verdicts[0];
   expect([typed('heart'), typed('h'), typed('HEAT')]).toEqual(['right', 'right', 'wrong']);
 });

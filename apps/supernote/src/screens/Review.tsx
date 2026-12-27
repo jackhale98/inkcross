@@ -1,9 +1,9 @@
 import type {InkStroke} from '@inkcross/core';
 import React, {memo, useState} from 'react';
-import {StyleSheet, Text, View} from 'react-native';
+import {StyleSheet, View} from 'react-native';
 
 import type {Question, Review as Questions} from '../check/Checker';
-import {Button, Key, Lines, mm} from './ui';
+import {Button, Gap, Heading, Key, Lines, mm, Words} from './ui';
 
 const KEYS = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'];
 const KEY_WIDTH = `${100 / 9}%` as const;
@@ -73,11 +73,11 @@ export function Review({review, onDone}: Props) {
 
   return (
     <View style={styles.page}>
-      <Text style={styles.big}>{review.title}</Text>
+      <Heading>{review.title}</Heading>
       <View style={styles.top}>
         <Ink strokes={question.strokes} size={mm(PICTURE)} />
         <View style={styles.words}>
-          <Text style={styles.count}>{`${at + 1} of ${review.questions.length}`}</Text>
+          <Words style={styles.count}>{`${at + 1} of ${review.questions.length}`}</Words>
           <Lines
             lines={[
               question.why === 'unsure'
@@ -93,9 +93,9 @@ export function Review({review, onDone}: Props) {
             </View>
           ) : (
             <View style={styles.guesses}>
-              <Text style={styles.word}>{word || '…'}</Text>
+              <Words style={styles.word}>{word || '…'}</Words>
               <Button label="Undo" off={!word} onPress={() => setWord(word.slice(0, -1))} />
-              <View style={styles.space} />
+              <Gap />
               <Button main label="That is it" off={!word} onPress={() => next(word)} />
             </View>
           )}
@@ -108,9 +108,9 @@ export function Review({review, onDone}: Props) {
       </View>
       <View style={styles.choices}>
         <Button label="Skip this one" onPress={() => next()} />
-        <View style={styles.space} />
+        <Gap />
         <Button label={word === null ? 'More than one letter' : 'Just one letter'} onPress={() => setWord(word === null ? '' : null)} />
-        <View style={styles.space} />
+        <Gap />
         <Button label="Stop here" onPress={() => onDone(answers)} />
       </View>
     </View>
@@ -119,7 +119,6 @@ export function Review({review, onDone}: Props) {
 
 const styles = StyleSheet.create({
   page: {flex: 1},
-  big: {fontFamily: 'serif', fontSize: mm(5.4), fontWeight: 'bold', color: '#000', marginTop: mm(6), marginBottom: mm(4)},
   top: {flexDirection: 'row'},
   picture: {borderWidth: 2, borderColor: '#000'},
   ink: {position: 'absolute', backgroundColor: '#000'},
@@ -129,5 +128,4 @@ const styles = StyleSheet.create({
   word: {flex: 1, fontSize: mm(6), fontWeight: 'bold', color: '#000'},
   keys: {flexDirection: 'row', flexWrap: 'wrap', marginTop: mm(6)},
   choices: {flexDirection: 'row', marginTop: mm(6)},
-  space: {width: mm(3)},
 });

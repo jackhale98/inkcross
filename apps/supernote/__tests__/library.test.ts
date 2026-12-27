@@ -339,6 +339,116 @@ test('only our own folders are ever written to', async () => {
   expect(tablet.notes.get(`${STORAGE}/Note/Shopping.note`)).toMatchObject({pages: ['style_white'], ink: ['milk'], saved: []});
 });
 
+test('what the owner chose and their tags survive a fresh install', async () => {
+  const {tablet, app, id} = await withPuzzles({}, 'nine.puz');
+  await app.choose({folder: 'Puzzles', text: 'large'});
+  await app.setTags(id, ['hard', ' rainy  day ']);
+  await app.backUp();
+  tablet.under(PRIVATE).filter(p => p.includes('/library/')).forEach(p => tablet.files.delete(p));
+  const fresh = load(tablet);
+  await fresh.start();
+  expect(fresh.settings).toEqual({folder: 'Puzzles', text: 'large'});
+  expect(fresh.library.entries[0]!.tags).toEqual(['Hard', 'rainy day']);
+  // A choice made here is newer than the copy.
+  await fresh.choose({text: 'small'});
+  expect((await fresh.start(), fresh.settings.text)).toBe('small');
+  const later = load(tablet);
+  await later.start();
+  expect(later.settings.text).toBe('small');
+});
+
+describe('moving notes to another folder', () => {
+  const started = async (how: Behaviour = {}) => {
+    const s = await withPuzzles(how, 'nine.puz', 'five.puz', 'fifteen.puz');
+    for (const e of s.app.library.entries) {
+      await s.app.open(e.id);
+    }
+    await s.app.openSheet();
+    // The owner goes back to a note of their own.
+    s.tablet.current = `${STORAGE}/Note/Shopping.note`;
+    await s.app.choose({folder: 'Puzzles/Daily'});
+    return s;
+  };
+  const inks = (t: FakeTablet) => [...t.notes.values()].map(n => JSON.stringify(n)).sort();
+  const there = `${STORAGE}/Note/Puzzles/Daily`;
+
+  test('takes all of them, with everything in them', async () => {
+    const {tablet, app} = await started();
+    const before = inks(tablet);
+    expect(app.strays).toBe(4);
+    expect(await app.moveNotes()).toEqual(['Moved 4 notes to Note/Puzzles/Daily.']);
+    expect(ourNotes(tablet)).toEqual([]);
+    expect(tablet.under(there)).toHaveLength(4);
+    expect(inks(tablet)).toEqual(before);
+    expect(app.strays).toBe(0);
+    expect(await app.moveNotes()).toEqual(['All your notes are there already.']);
+    const later = load(tablet);
+    await later.start();
+    const prints = tablet.notes.size;
+    for (const e of later.library.entries) {
+      expect(await later.open(e.id)).toEqual({kind: 'opened'});
+      expect(tablet.current).toMatch(/\/Note\/Puzzles\/Daily\//);
+    }
+    expect(await later.openSheet()).toEqual({kind: 'opened'});
+    expect(tablet.notes.size).toBe(prints);
+  });
+
+  test('never replaces a note, and leaves notes in folders inside the new one', async () => {
+    const {tablet, app} = await started();
+    const [a, b] = app.library.entries.map(e => e.note!.path) as [string, string];
+    const name = (p: string) => p.slice(p.lastIndexOf('/') + 1);
+    tablet.notes.set(`${there}/${name(a)}`, {pages: ['another'], ink: ['precious'], saved: [], layers: []});
+    tablet.rename(b, `${there}/Easy ones/${name(b)}`);
+    expect(await app.moveNotes()).toEqual(['Moved 3 notes to Note/Puzzles/Daily.']);
+    expect(tablet.notes.get(`${there}/${name(a)}`)!.ink).toEqual(['precious']);
+    expect(app.library.entries[0]!.note!.path).toBe(`${there}/${name(a).replace('.note', ' 2.note')}`);
+    expect(app.library.entries[1]!.note!.path).toBe(`${there}/Easy ones/${name(b)}`);
+  });
+
+  test('and the last step looks again, because a rename would replace the other note', async () => {
+    const {tablet, app} = await started();
+    const [a, b] = app.library.entries.map(e => e.note!.path) as [string, string];
+    const before = inks(tablet);
+    const {SupernoteHost}: typeof import('../src/host/SupernoteHost') = require('../src/host/SupernoteHost');
+    await expect(new SupernoteHost().moveNote(a, b)).rejects.toThrow(/already a note/);
+    expect(inks(tablet)).toEqual(before);
+  });
+
+  test('leaves the open note, and everything when it cannot tell which that is', async () => {
+    const {tablet, app} = await started();
+    const open = app.library.entries[2]!.note!.path;
+    tablet.current = open;
+    const said = await app.moveNotes();
+    expect(said).toEqual(['Moved 3 notes to Note/Puzzles/Daily.', expect.stringMatching(/open right now stayed/)]);
+    expect(ourNotes(tablet)).toEqual([open]);
+    expect(app.strays).toBe(1);
+
+    const other = await started();
+    other.tablet.how = {fails: 'getCurrentFilePath'};
+    expect((await other.app.moveNotes())[0]).toMatch(/moved nothing/);
+    expect(ourNotes(other.tablet)).toHaveLength(4);
+  });
+
+  test('says so when the tablet refuses, and forgets notes that are gone', async () => {
+    const {tablet, app} = await started();
+    tablet.notes.delete(app.library.entries[0]!.note!.path);
+    tablet.how = {refuseRename: true};
+    expect(await app.moveNotes()).toEqual(['3 notes could not be moved. Nothing in them has changed.']);
+    expect(ourNotes(tablet)).toHaveLength(3);
+    tablet.how = {};
+    expect(await app.moveNotes()).toEqual(['Moved 3 notes to Note/Puzzles/Daily.']);
+    expect(app.strays).toBe(0);
+    expect(await app.open(app.library.entries[0]!.id)).toEqual({kind: 'lost-note'});
+  });
+
+  test('to Note itself', async () => {
+    const {tablet, app} = await started();
+    await app.choose({folder: ''});
+    expect(await app.moveNotes()).toEqual(['Moved 4 notes to Note.']);
+    expect(tablet.under(`${STORAGE}/Note`).every(p => p.split('/').length === `${STORAGE}/Note/x`.split('/').length)).toBe(true);
+  });
+});
+
 test('calls that crash the plugin host, and calls that delete, are not in the app', () => {
   const files = ['src', 'src/check', 'src/host', 'src/library', 'src/screens'].flatMap(d =>
     readdirSync(join(__dirname, '..', d)).filter(f => /\.tsx?$/.test(f)).map(f => join(__dirname, '..', d, f)),

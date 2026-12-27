@@ -2,6 +2,8 @@
  * A pretend tablet: files in memory, and just enough of sn-plugin-lib and our Kotlin module to run the
  * whole app off the device. It says nothing about how a real one behaves.
  */
+import {createHash} from 'crypto';
+
 import {LetterNet, type InkStroke} from '@inkcross/core';
 
 import type {FoundFile} from '../src/host/native';
@@ -54,6 +56,7 @@ export interface Behaviour {
   /** This SDK call never answers, as when the tablet closes the plugin. */
   hangs?: string;
   refuseOpen?: boolean;
+  refuseRename?: boolean;
   /** This SDK call answers with an error. */
   fails?: string;
 }
@@ -177,7 +180,7 @@ export class FakeTablet {
   private noAnswer = (code: string) => Promise.reject(Object.assign(new Error('no answer'), {code}));
 
   native = {
-    API: 4,
+    API: 5,
     download: async (url: string, headers: Record<string, string>, _timeoutMs: number, maxBytes: number) => {
       if (!this.online) {
         return this.noAnswer('SecurityException');
@@ -231,6 +234,22 @@ export class FakeTablet {
           const f = this.files.get(path);
           return {path, name: path.slice(path.lastIndexOf('/') + 1), size: f ? Math.floor(f.text.length * 0.75) : 1, modified: f?.modified ?? 1};
         });
+    },
+    listFolders: async (root: string, limit: number): Promise<string[]> => {
+      if (root.startsWith(STORAGE) && !this.granted) {
+        return [];
+      }
+      const inside = this.under(root).map(p => p.slice(root.length + 1).split('/'));
+      return [...new Set(inside.filter(p => p.length > 1).map(p => p[0]!))].filter(n => !n.startsWith('.')).sort().slice(0, limit);
+    },
+    downloadTo: async (url: string, headers: Record<string, string>, timeoutMs: number, maxBytes: number, sha256: string, path: string) => {
+      const {status, base64} = await this.native.download(url, headers, timeoutMs, maxBytes);
+      const bytes = Buffer.from(base64, 'base64');
+      if (status !== 200 || createHash('sha256').update(bytes).digest('hex') !== sha256) {
+        return Promise.reject(Object.assign(new Error('not what was promised'), {code: 'IllegalStateException'}));
+      }
+      this.writeFile(path, base64);
+      return bytes.length;
     },
     clearPrints: async (dir: string) => {
       const old = this.under(dir).filter(p => p.endsWith('.png'));
@@ -312,7 +331,7 @@ export class FakeTablet {
       },
     },
     PluginCommAPI: {
-      getCurrentFilePath: () => ok(this.current),
+      getCurrentFilePath: () => (this.how.fails === 'getCurrentFilePath' ? no(900, 'no answer') : ok(this.current)),
       getCurrentPageNum: () => ok(this.page),
       createElement: (type: number) => ok({uuid: `m${++this.serial}`, type}),
       /** Goes on the screen, and into the file only when the note is saved. */
@@ -346,6 +365,10 @@ export class FakeTablet {
       makeDir: async () => true,
       renameToFile: async (from: string, to: string) => {
         this.touched.push(from, to);
+        if (this.how.refuseRename || !this.notes.has(from)) {
+          return false;
+        }
+        // As on Linux: whatever has that name is replaced.
         this.rename(from, to);
         return true;
       },

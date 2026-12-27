@@ -56,14 +56,14 @@ npx @react-native-community/cli init spike \
 
 ## Where the project is
 
-Phases 0 to 2 are done, and the Gate 1 results are in `docs/gate-1.md`. Phase 3 is done: the owner confirmed it on the Nomad, see `docs/gate-2.md`. Phase 4 (Check, the letter reader and the letter sheet) and Phase 5 (downloads) are built, and nothing of them has run on the Nomad yet. **Stopped at Gate 3: the owner solves one full puzzle.** Phase 5 is done when the owner confirms that a site works there and that losing Wi-Fi breaks nothing.
+Phases 0 to 2 are done, and the Gate 1 results are in `docs/gate-1.md`. Phase 3 is done: the owner confirmed it on the Nomad, see `docs/gate-2.md`. Phase 4 (Check, the letter reader and the letter sheet) and Phase 5 (downloads) ran on the Nomad as versionCode 4, and the owner said that it works well. They did not answer the single questions of Gate 3 and Phase 5, so those are still open: see `docs/gate-3.md`. versionCode 5 adds what the owner asked for next (text size, folder for notes, moving notes, calendar, filter, tags, whole words in rebus squares, new versions from GitHub). **Nothing of versionCode 5 has run on the Nomad yet.** The rest of Phase 6 is not started.
 
 ## What we know, and how well
 
 This is section 3 of `PLAN.md`. Change it there.
 
 <!-- copy:facts -->
-**SDK** = read in the SDK or template source. **DOC** = official docs. **FIELD** = reported by other plugin authors on real devices. **GATE 1** = measured on the owner's Nomad on 27 December 2026, see `docs/gate-1.md`. **GATE 2** = confirmed there the same day with the app itself, see `docs/gate-2.md`. **ASSUMED** = must be tested.
+**SDK** = read in the SDK or template source. **DOC** = official docs. **FIELD** = reported by other plugin authors on real devices. **GATE 1** = measured on the owner's Nomad on 27 December 2026, see `docs/gate-1.md`. **GATE 2** = confirmed there the same day with the app itself, see `docs/gate-2.md`. What the owner said about build 4 is in `docs/gate-3.md`. **ASSUMED** = must be tested.
 
 | # | Fact | Basis | What it means |
 |---|---|---|---|
@@ -116,4 +116,9 @@ This is section 3 of `PLAN.md`. Change it there.
 | 47 | `clearLayerElements` changes the saved file and not the screen, and `reloadFile` shows the file and drops what was not saved. | FIELD, fits GATE 1 | Always save right before a reload, and reload between clearing and the next save. The pretend tablet in the tests behaves this way. A stroke that ends between that save and the reload is lost, and a plugin cannot prevent it. So Check asks for the pen to stay up, and does not touch the page at all if a pen was used since it started. |
 | 48 | The internet needs `plugin.permission.INTERNET` in `PluginConfig.json`, which InkCross first declares in versionCode 4. An update from a build without it is asked about it like a new install. | DOC, second part ASSUMED | Asked for at the first download, and separate from the question about files. |
 | 49 | An ordinary React Native `TextInput` brings up the tablet's own keyboard in a plugin view. Two published plugins use one. SuperFun moves its fields up by the keyboard's height, and by 42% of the screen on an older tablet that reports no height. The official docs do not mention it. | FIELD | Use `TextInput`, and keep what matters in the upper half of the screen. |
+| 50 | The SDK has no call that installs or updates a plugin. The documented way is a package in `MyStyle`, then **Settings → Apps → Plugins → Add Plugin**. | SDK, DOC | InkCross can fetch its own next version into `MyStyle`. The last tap is the owner's. |
+| 51 | `renameToFile` replaces a file that has the new name already, without a word. `makeDir` makes the folders above it too. | SDK | Look first, and never move onto a name that is taken. |
+| 52 | A plugin can move a note that is not open, and the tablet shows and opens it in its new folder. | ASSUMED | **Move notes** leaves the open note where it is, and looks for every other one by its code afterwards. |
+| 53 | **Add Plugin** takes a package called `InkCross-5.snplg` as an update of InkCross, because the plugin's ID counts and not the file's name. | ASSUMED | A failed download never harms an older package. If the name matters, save as `InkCross.snplg`. |
+| 54 | React Native text grows with the tablet's own font size unless `allowFontScaling` is false. The owner found the text of build 4 very large. Whether that was the reason is not known. | SDK (React Native 0.79 source), cause ASSUMED | All text goes through `Words` in `src/screens/ui.tsx`, which ignores the tablet's size and has three of its own. |
 <!-- /copy:facts -->

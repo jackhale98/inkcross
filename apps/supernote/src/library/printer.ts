@@ -18,7 +18,7 @@ import type {LetterSheet} from './letters';
 import {note, step, stoppedDuring} from '../host/log';
 import {nativeModule, type FontPaths} from '../host/native';
 import type {NoteHost} from '../host/NoteHost';
-import {OUR_NOTES, SHARED_PAGES} from './paths';
+import {notesIn, SHARED_PAGES} from './paths';
 
 /** Characters are measured once at this size, and scaled. */
 const MEASURED_AT = 200;
@@ -32,6 +32,16 @@ export class SmallSquares extends Error {
   }
 }
 
+/** A path for a note with this name in this folder. Never the path of a note that is there already. */
+export async function freeNote(folder: string, name: string): Promise<string> {
+  for (let n = 1; ; n++) {
+    const path = `${notesIn(folder)}/${n === 1 ? name : `${name} ${n}`}.note`;
+    if (!(await nativeModule().exists(path))) {
+      return path;
+    }
+  }
+}
+
 /** Where notes can take page pictures from. Found out by the first print, and remembered. */
 type Pages = 'private' | 'shared';
 
@@ -39,7 +49,8 @@ export class Printer {
   private fonts: FontPaths | null = null;
   private readonly widths = {} as WidthTable;
 
-  constructor(private readonly host: NoteHost, private readonly dir: string) {}
+  /** `folder` is where new notes go, inside Note. */
+  constructor(private readonly host: NoteHost, private readonly dir: string, private readonly folder: () => string) {}
 
   private async measurer(characters: string[]): Promise<LayoutOptions['measure']> {
     const fonts = (this.fonts ??= await findFonts(this.dir));
@@ -122,7 +133,7 @@ export class Printer {
     let trouble: unknown;
     for (const place of places) {
       // Every try gets its own note and file names, so nothing that went wrong can be mistaken for it.
-      const path = await this.freePath(place === places[0] ? name : `InkCross [${code}]`);
+      const path = await freeNote(this.folder(), place === places[0] ? name : `InkCross [${code}]`);
       const folder = place === 'private' ? `${this.dir}/print` : SHARED_PAGES;
       // The tablet may remember pictures by name, so ours are new each time. Shared ones would pile up.
       const tag = place === 'private' ? `${code}-${Date.now()}` : code;
@@ -156,16 +167,6 @@ export class Printer {
       return path;
     }
     throw trouble;
-  }
-
-  /** Never the name of a note that is there already. */
-  private async freePath(name: string): Promise<string> {
-    for (let n = 1; ; n++) {
-      const path = `${OUR_NOTES}/${n === 1 ? name : `${name} ${n}`}.note`;
-      if (!(await nativeModule().exists(path))) {
-        return path;
-      }
-    }
   }
 
   /** Only a clear "no" counts. If the tablet cannot say, the note itself will show. */

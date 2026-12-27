@@ -1,19 +1,12 @@
-import {listed, type Library as Puzzles, type LibraryEntry} from '@inkcross/core';
+import {browse, isEmptyFilter, sortedTags, type Filter, type Library as Puzzles, type LibraryEntry} from '@inkcross/core';
 import React, {useMemo, useState} from 'react';
-import {StyleSheet, Text, TouchableOpacity, View, type LayoutChangeEvent} from 'react-native';
+import {StyleSheet, TouchableOpacity, View, type LayoutChangeEvent} from 'react-native';
 
-import {Button, Lines, mm, Pager, Thumb} from './ui';
+import {puzzleDate, shortDate} from './dates';
+import {Button, Gap, Heading, Lines, mm, Notice, Pager, Thumb, touchable, useScale, Words} from './ui';
 
 const ROW = 14;
 const THUMB = 10.5;
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-
-/** "2026-12-27…" as "27 Dec", with the year when it is another one. */
-export function shortDate(iso: string, year: number): string {
-  const [, y, m, d] = /^(\d{4})-(\d\d)-(\d\d)/.exec(iso) ?? [];
-  const month = MONTHS[Number(m) - 1];
-  return month ? `${Number(d)} ${month}${Number(y) === year ? '' : ` ${y}`}` : '';
-}
 
 /** After a check, how much is filled in. Before that, when it was begun. */
 function howFar({note, progress}: LibraryEntry, year: number): string {
@@ -23,21 +16,37 @@ function howFar({note, progress}: LibraryEntry, year: number): string {
   return progress ? `${progress.filled} of ${progress.total}` : `Started ${shortDate(note!.printedAt, year)}`;
 }
 
-function Row({entry, year, onOpen}: {entry: LibraryEntry; year: number; onOpen: (e: LibraryEntry) => void}) {
-  const about = [entry.author, `${entry.width}×${entry.height}`, entry.date && shortDate(entry.date, year)].filter(Boolean).join('  ·  ');
+/** Author, size, day and tags on one line. */
+export const aboutPuzzle = (e: LibraryEntry, year: number): string =>
+  [e.author, `${e.width}×${e.height}`, e.date && puzzleDate(e.date, year), ...sortedTags(e.tags ?? [])].filter(Boolean).join('  ·  ');
+
+interface RowProps {
+  entry: LibraryEntry;
+  year: number;
+  height: number;
+  onOpen: (e: LibraryEntry) => void;
+  onTags: (e: LibraryEntry) => void;
+}
+
+function Row({entry, year, height, onOpen, onTags}: RowProps) {
   return (
-    <TouchableOpacity activeOpacity={1} accessibilityRole="button" style={styles.row} onPress={() => onOpen(entry)}>
-      <Thumb blocks={entry.blocks} cols={entry.width} rows={entry.height} size={mm(THUMB)} />
-      <View style={styles.words}>
-        <Text style={styles.title} numberOfLines={1}>
-          {entry.title}
-        </Text>
-        <Text style={styles.about} numberOfLines={1}>
-          {about}
-        </Text>
-      </View>
-      {entry.note && <Text style={styles.started}>{howFar(entry, year)}</Text>}
-    </TouchableOpacity>
+    <View style={[styles.row, {height}]}>
+      <TouchableOpacity activeOpacity={1} accessibilityRole="button" style={styles.open} onPress={() => onOpen(entry)}>
+        <Thumb blocks={entry.blocks} cols={entry.width} rows={entry.height} size={(height * THUMB) / ROW} />
+        <View style={styles.words}>
+          <Words style={styles.title} numberOfLines={1}>
+            {entry.title}
+          </Words>
+          <Words style={styles.about} numberOfLines={1}>
+            {aboutPuzzle(entry, year)}
+          </Words>
+        </View>
+        {entry.note && <Words style={styles.started}>{howFar(entry, year)}</Words>}
+      </TouchableOpacity>
+      <TouchableOpacity activeOpacity={1} accessibilityRole="button" style={styles.tags} onPress={() => onTags(entry)}>
+        <Words style={styles.tagsLabel}>Tags</Words>
+      </TouchableOpacity>
+    </View>
   );
 }
 
@@ -45,35 +54,42 @@ interface Props {
   library: Puzzles;
   lines: string[];
   year: number;
+  filter: Filter;
+  /** The filter in words. */
+  filterText: string;
+  page: number;
+  onPage: (page: number) => void;
   onOpen: (entry: LibraryEntry) => void;
+  onTags: (entry: LibraryEntry) => void;
   onAdd: () => void;
   /** Downloads, or the sources when none is on yet. */
   onToday: () => void;
   onSources: () => void;
   onSamples: () => void;
+  onCalendar: () => void;
+  onFilter: () => void;
+  onShowAll: () => void;
   /** Only while InkCross does not know the owner's handwriting. */
   onTeach?: () => void;
   onNotNow: () => void;
 }
 
-export function Library({library, lines, year, onOpen, onAdd, onToday, onSources, onSamples, onTeach, onNotNow}: Props) {
+export function Library(props: Props) {
+  const {library, lines, year, filter, filterText, onAdd, onSources, onTeach} = props;
   const [height, setHeight] = useState(0);
-  const [wanted, setPage] = useState(0);
-  const entries = useMemo(() => listed(library), [library]);
-  const perPage = Math.max(1, Math.floor(height / mm(ROW)));
+  const entries = useMemo(() => browse(library, filter), [library, filter]);
+  const row = touchable(ROW, useScale());
+  const perPage = Math.max(1, Math.floor(height / row));
   const pages = Math.max(1, Math.ceil(entries.length / perPage));
-  const page = Math.min(wanted, pages - 1);
+  const page = Math.min(props.page, pages - 1);
   const measure = (e: LayoutChangeEvent) => setHeight(e.nativeEvent.layout.height);
+  const total = library.entries.length;
 
-  if (!entries.length) {
+  if (!total) {
     return (
       <View style={styles.empty}>
-        {lines.length > 0 && (
-          <View style={styles.notice}>
-            <Lines lines={lines} />
-          </View>
-        )}
-        <Text style={styles.big}>No puzzles yet</Text>
+        <Notice lines={lines} />
+        <Heading>No puzzles yet</Heading>
         <Lines
           lines={[
             'Choose the sites that InkCross may download puzzles from.',
@@ -82,60 +98,75 @@ export function Library({library, lines, year, onOpen, onAdd, onToday, onSources
         />
         <View style={styles.choices}>
           <Button main label="Choose sites" onPress={onSources} />
-          <View style={styles.space} />
+          <Gap />
           <Button label="Add my files" onPress={onAdd} />
-          <View style={styles.space} />
-          <Button label="Try three samples" onPress={onSamples} />
+          <Gap />
+          <Button label="Try three samples" onPress={props.onSamples} />
         </View>
       </View>
     );
   }
+  const all = isEmptyFilter(filter);
+  const count = total === 1 ? '1 puzzle' : `${total} puzzles`;
   return (
     <>
       <View style={styles.actions}>
-        <Button main label="Get today’s puzzles" onPress={onToday} />
-        <View style={styles.space} />
+        <Button main label="Get today’s puzzles" onPress={props.onToday} />
+        <Gap />
         <Button label="Add my files" onPress={onAdd} />
-        <View style={styles.space} />
+        <Gap />
         <Button label="Sites" onPress={onSources} />
       </View>
-      {lines.length > 0 && (
-        <View style={styles.notice}>
-          <Lines lines={lines} />
-        </View>
-      )}
+      <Notice lines={lines} />
       {onTeach && (
         <View style={styles.teach}>
           <View style={styles.offer}>
-            <Text style={styles.title}>Your handwriting</Text>
-            <Text style={styles.about}>Write the alphabet once, so that Check reads you better. It takes two minutes.</Text>
+            <Words style={styles.title}>Your handwriting</Words>
+            <Words style={styles.about}>Write the alphabet once, so that Check reads you better. It takes two minutes.</Words>
           </View>
-          <Button label="Not now" onPress={onNotNow} />
-          <View style={styles.space} />
+          <Button label="Not now" onPress={props.onNotNow} />
+          <Gap />
           <Button main label="Teach it" onPress={onTeach} />
         </View>
       )}
-      <View style={styles.list} onLayout={measure}>
-        {height > 0 && entries.slice(page * perPage, (page + 1) * perPage).map(e => <Row key={e.id} entry={e} year={year} onOpen={onOpen} />)}
+      <View style={styles.browse}>
+        <Words style={styles.count} numberOfLines={2}>
+          {all ? count : `${entries.length} of ${count}:  ${filterText}`}
+        </Words>
+        {!all && (
+          <>
+            <Button main label="Show all" onPress={props.onShowAll} />
+            <Gap />
+          </>
+        )}
+        <Button label="Calendar" onPress={props.onCalendar} />
+        <Gap />
+        <Button label="Filter" onPress={props.onFilter} />
       </View>
-      <Pager page={page} pages={pages} onPage={setPage} />
+      <View style={styles.list} onLayout={measure}>
+        {height > 0 &&
+          entries.slice(page * perPage, (page + 1) * perPage).map(e => <Row key={e.id} entry={e} year={year} height={row} onOpen={props.onOpen} onTags={props.onTags} />)}
+      </View>
+      <Pager page={page} pages={pages} onPage={props.onPage} />
     </>
   );
 }
 
 const styles = StyleSheet.create({
   actions: {flexDirection: 'row', paddingTop: mm(4), paddingBottom: mm(1)},
+  browse: {flexDirection: 'row', alignItems: 'center', borderBottomWidth: 2, borderColor: '#000', paddingTop: mm(2), paddingBottom: mm(2)},
+  count: {flex: 1, marginRight: mm(4), fontSize: mm(3.2), color: '#000'},
   list: {flex: 1, overflow: 'hidden'},
-  row: {height: mm(ROW), flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1, borderColor: '#000'},
+  row: {flexDirection: 'row', borderBottomWidth: 1, borderColor: '#000'},
+  open: {flex: 1, flexDirection: 'row', alignItems: 'center'},
   words: {flex: 1, marginLeft: mm(4)},
   title: {fontFamily: 'serif', fontSize: mm(4), fontWeight: 'bold', color: '#000'},
-  about: {fontSize: mm(2.9), color: '#333', marginTop: mm(0.6)},
+  about: {fontSize: mm(2.9), color: '#333', marginTop: mm(0.4)},
   started: {fontSize: mm(2.9), color: '#000', marginLeft: mm(4)},
+  tags: {width: mm(13), marginLeft: mm(2), alignItems: 'flex-end', justifyContent: 'center'},
+  tagsLabel: {fontSize: mm(2.9), color: '#000', textDecorationLine: 'underline'},
   teach: {flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1, borderColor: '#000', paddingVertical: mm(3)},
   offer: {flex: 1, marginRight: mm(4)},
-  notice: {borderLeftWidth: mm(1), borderColor: '#000', paddingLeft: mm(3), marginTop: mm(4), marginBottom: mm(1)},
-  empty: {flex: 1, paddingTop: mm(6)},
-  big: {fontFamily: 'serif', fontSize: mm(6), fontWeight: 'bold', color: '#000', marginTop: mm(4), marginBottom: mm(3)},
+  empty: {flex: 1, paddingTop: mm(2)},
   choices: {flexDirection: 'row', marginTop: mm(7)},
-  space: {width: mm(4)},
 });

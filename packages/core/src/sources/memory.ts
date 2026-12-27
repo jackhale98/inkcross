@@ -1,6 +1,6 @@
 /** What the app remembers about its sources, in one small JSON file. */
 import { lookAt, OWN_LIMIT, type OwnSource } from './own';
-import { isDay } from './links';
+import { isDay } from './days';
 import type { Listing, PuzzleRef } from './types';
 
 export interface SourceStatus {

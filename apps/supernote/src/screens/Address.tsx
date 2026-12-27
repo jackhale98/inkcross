@@ -1,8 +1,8 @@
 import {fillDate, lookAt} from '@inkcross/core';
 import React, {useState} from 'react';
-import {StyleSheet, Text, TextInput, View} from 'react-native';
+import {StyleSheet, View} from 'react-native';
 
-import {Button, Key, Lines, mm} from './ui';
+import {Box, Button, Gap, Heading, Key, Lines, mm} from './ui';
 
 const START = 'https://';
 /** Awkward to type, so they have keys of their own. */
@@ -42,9 +42,8 @@ export function Address({start, lines, today, onTry}: Props) {
 
   return (
     <View style={styles.page}>
-      <Text style={styles.big}>Type an address</Text>
-      <TextInput
-        style={styles.box}
+      <Heading>Type an address</Heading>
+      <Box
         value={address}
         onChangeText={change}
         onSelectionChange={e => setCursor(e.nativeEvent.selection.end)}
@@ -57,7 +56,7 @@ export function Address({start, lines, today, onTry}: Props) {
       />
       <View style={styles.choices}>
         <Button main label="Try it" off={!good} onPress={() => onTry(address)} />
-        <View style={styles.space} />
+        <Gap />
         <Button label="Start over" off={!begun} onPress={() => change(START)} />
       </View>
       <View style={styles.hint}>
@@ -73,11 +72,8 @@ export function Address({start, lines, today, onTry}: Props) {
 }
 
 const styles = StyleSheet.create({
-  page: {flex: 1, paddingTop: mm(4)},
-  big: {fontFamily: 'serif', fontSize: mm(5.4), fontWeight: 'bold', color: '#000', marginTop: mm(1), marginBottom: mm(3)},
-  box: {borderWidth: 2, borderColor: '#000', borderRadius: mm(1.2), paddingHorizontal: mm(3), paddingVertical: mm(2), minHeight: mm(11), fontSize: mm(3.7), color: '#000'},
+  page: {flex: 1},
   choices: {flexDirection: 'row', marginTop: mm(3)},
   hint: {minHeight: mm(14.1), marginTop: mm(3), marginBottom: mm(1)},
   keys: {flexDirection: 'row'},
-  space: {width: mm(3)},
 });

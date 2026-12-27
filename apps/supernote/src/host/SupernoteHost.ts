@@ -8,7 +8,7 @@ import type {NoteHost, PageSize} from './NoteHost';
 type Permission = readonly [name: string, why: string];
 const FILES: readonly Permission[] = [
   ['plugin.permission.FILE:READ', 'To find the puzzle files you copied to the tablet.'],
-  ['plugin.permission.FILE:WRITE', 'To print puzzles into notes in Note/Crosswords.'],
+  ['plugin.permission.FILE:WRITE', 'To print puzzles into notes, in the folder you choose.'],
 ];
 const INTERNET: Permission = ['plugin.permission.INTERNET', 'To get puzzles from the sites you choose, when you ask for them.'];
 
@@ -53,9 +53,13 @@ export class SupernoteHost implements NoteHost {
     return true;
   }
 
+  async noteOpenNow(): Promise<string | null> {
+    return unwrap<string>(await step('which note is open', 5000, () => PluginCommAPI.getCurrentFilePath())) || null;
+  }
+
   private async currentFile(): Promise<string | null> {
     try {
-      return unwrap<string>(await step('which note is open', 5000, () => PluginCommAPI.getCurrentFilePath())) || null;
+      return await this.noteOpenNow();
     } catch {
       return null;
     }
@@ -118,6 +122,19 @@ export class SupernoteHost implements NoteHost {
   async setAside(path: string): Promise<void> {
     const stamp = new Date().toISOString().replace(/\D/g, '').slice(0, 14);
     await step('set a note aside', 5000, () => FileUtils.renameToFile(path, `${folderOf(path)}/InkCross unfinished ${stamp}.note`));
+  }
+
+  async moveNote(from: string, to: string): Promise<void> {
+    const {exists} = nativeModule();
+    // A rename would replace whatever has that name.
+    if (await exists(to)) {
+      throw new HostError('exists', 'There is already a note with this name.');
+    }
+    await step('make the note folder', 5000, () => FileUtils.makeDir(folderOf(to)));
+    const moved = await step('move a note', 10000, () => FileUtils.renameToFile(from, to));
+    if (moved !== true || !(await exists(to))) {
+      throw new HostError('not-moved', 'The tablet did not move the note.');
+    }
   }
 
   async openNote(path: string, page: number, justMade: boolean): Promise<void> {

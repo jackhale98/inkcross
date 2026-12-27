@@ -6,6 +6,9 @@ import type { GridGeometry } from '../layout/drawList';
 import type { LayoutStyle } from '../layout/layout';
 import type { Puzzle } from '../model';
 import { puzzleProblems } from '../puzzle/puzzle';
+import { dateIn, isDay } from '../sources/days';
+import { cleanName } from './names';
+import { tidyTags } from './tags';
 
 export const LIBRARY_SCHEMA = 1;
 
@@ -34,6 +37,8 @@ export interface LibraryEntry {
   progress?: Progress;
   /** What the solver said a square holds, by square. */
   confirmed?: Record<string, Confirmed>;
+  /** What the owner calls it, such as "Hard". An empty list means that they took every tag off. */
+  tags?: string[];
 }
 
 export interface Progress {
@@ -78,6 +83,7 @@ export class LibraryError extends Error {
 export const emptyLibrary = (): Library => ({ schema: LIBRARY_SCHEMA, entries: [], seen: {} });
 
 export function entryOf(puzzle: Puzzle, addedAt: string): LibraryEntry {
+  const date = puzzle.date ?? dateIn(puzzle.title);
   return {
     id: puzzle.id,
     title: puzzle.title || 'Untitled',
@@ -85,7 +91,7 @@ export function entryOf(puzzle: Puzzle, addedAt: string): LibraryEntry {
     width: puzzle.width,
     height: puzzle.height,
     blocks: puzzle.cells.map(c => (c.block ? '#' : '.')).join(''),
-    ...(puzzle.date ? { date: puzzle.date } : {}),
+    ...(date ? { date } : {}),
     sourceId: puzzle.origin.sourceId,
     addedAt,
   };
@@ -138,24 +144,9 @@ export function noteCode(library: Library, id: string): string {
 
 export const codeInName = (name: string): string | undefined => CODE.exec(name)?.[0];
 
-/** Control characters and odd spaces, most punctuation beyond ASCII, symbols, and half characters. */
-const UNFIT: readonly [from: number, to: number][] = [[0x00, 0x1f], [0x7f, 0xa0], [0x2000, 0x2018], [0x201a, 0x2bff], [0xfe00, 0xffff]];
-
-/** Letters of any alphabet stay. Signs that mean something in a path go, and so do emoji. */
-function unfit(ch: string): boolean {
-  const code = ch.codePointAt(0)!;
-  return code > 0xffff || '\\/:*?"<>|[]{}#%$^~`=;@'.includes(ch) || UNFIT.some(([from, to]) => code >= from && code <= to);
-}
-
 /** For example "2026-12-26 Lunch Break [xw-7f3a2c]". Only what every file system accepts. */
 export function noteName(entry: LibraryEntry, code: string): string {
-  const title = [...entry.title.normalize('NFC')]
-    .map(ch => (unfit(ch) ? ' ' : ch))
-    .slice(0, 48)
-    .join('')
-    .replace(/\s+/g, ' ')
-    .replace(/^[ .]+|[ .]+$/g, '');
-  return [entry.date, title || 'Crossword', `[${code}]`].filter(Boolean).join(' ');
+  return [entry.date, cleanName(entry.title, 48) || 'Crossword', `[${code}]`].filter(Boolean).join(' ');
 }
 
 // ---------- Reading what was saved ----------
@@ -223,13 +214,16 @@ function readEntry(v: unknown): LibraryEntry | undefined {
     sourceId: isText(v.sourceId) ? v.sourceId : 'file',
     addedAt: isText(v.addedAt) ? v.addedAt : '',
   };
-  if (isText(v.date) && /^\d{4}-\d\d-\d\d$/.test(v.date)) entry.date = v.date;
+  // Files without a date often name it in the title. Older libraries were saved before we looked there.
+  const date = isText(v.date) && isDay(v.date) ? v.date : dateIn(entry.title);
+  if (date) entry.date = date;
   const note = readNote(v.note);
   if (note) entry.note = note;
   const progress = readProgress(v.progress);
   if (progress) entry.progress = progress;
   const confirmed = readConfirmed(v.confirmed);
   if (confirmed) entry.confirmed = confirmed;
+  if (Array.isArray(v.tags)) entry.tags = tidyTags(v.tags.filter(isText));
   return entry;
 }
 

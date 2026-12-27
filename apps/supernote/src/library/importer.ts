@@ -1,4 +1,4 @@
-import {addEntry, base64Decode, entryOf, findEntry, FormatError, MAX_FILE_BYTES, parsePuzzle, type Library} from '@inkcross/core';
+import {addEntry, base64Decode, dateIn, entryOf, findEntry, FormatError, MAX_FILE_BYTES, parsePuzzle, type Library} from '@inkcross/core';
 
 import {errorText} from '../host/errors';
 import {note, step} from '../host/log';
@@ -35,6 +35,10 @@ export function readPuzzleFile(base64: string, sourceId: string, name: string, a
   const {puzzle, warnings} = parsePuzzle(base64Decode(base64), {sourceId});
   if (!puzzle.title.trim()) {
     puzzle.title = name.replace(/\.\w+$/, '');
+  }
+  const day = puzzle.date ?? dateIn(puzzle.title) ?? dateIn(name);
+  if (day) {
+    puzzle.date = day;
   }
   return {puzzle, warnings, entry: entryOf(puzzle, addedAt)};
 }

@@ -17,7 +17,7 @@ export interface LetterSample {
 }
 
 export interface LetterGuess {
-  /** Best first, A–Z only, confidences sum to at most 1. */
+  /** Best first, A–Z only, confidences sum to at most 1. `letter` is a whole word when a square holds several. */
   candidates: { letter: string; confidence: number }[];
 }
 

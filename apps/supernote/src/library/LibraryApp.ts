@@ -1,6 +1,8 @@
 import {
   addEntry,
+  tidyTags,
   codeInName,
+  defaultSettings,
   emptyLibrary,
   entryOf,
   findEntry,
@@ -10,24 +12,29 @@ import {
   patchEntry,
   samplesFor,
   setNote,
+  SourceError,
   type LetterSample,
   type Library,
   type LibraryEntry,
   type NoteRef,
   type Puzzle,
+  type Release,
+  type Settings,
 } from '@inkcross/core';
 
 import {errorText} from '../host/errors';
 import {note, openLog, readLog, step, stoppedDuring} from '../host/log';
-import {nativeModule} from '../host/native';
+import {nativeModule, type FoundFile} from '../host/native';
 import type {NoteHost} from '../host/NoteHost';
-import {Downloads} from './Downloads';
+import {Downloads, NEEDS_INTERNET} from './Downloads';
 import {importFiles, importMessage, readPuzzleFile} from './importer';
 import {Letters} from './letters';
-import {COPY, NOTES, REPORT, shown} from './paths';
-import {Printer, SmallSquares} from './printer';
+import {COPY, isIn, NOTES, notesIn, REPORT, shown} from './paths';
+import {Preferences} from './Preferences';
+import {freeNote, Printer, SmallSquares} from './printer';
 import {SAMPLES} from './samples';
 import {Store} from './store';
+import {Updates} from './Updates';
 
 export type OpenResult =
   /** The note is open and the plugin's view is closed. */
@@ -51,11 +58,16 @@ export class LibraryApp {
   private printer: Printer | null = null;
   private hand: Letters | null = null;
   private net: Downloads | null = null;
+  private prefs: Preferences | null = null;
+  readonly updates: Updates;
   private dir = '';
   /** Set by the screen that is showing, to hear of changes it did not ask for. */
   changed: () => void = () => undefined;
 
-  constructor(private readonly host: NoteHost, readonly version: string, private readonly now: () => Date = () => new Date()) {}
+  /** `version` ends in the number of the build, as in "0.1.0-5". */
+  constructor(private readonly host: NoteHost, readonly version: string, private readonly now: () => Date = () => new Date()) {
+    this.updates = new Updates(Number(version.slice(version.lastIndexOf('-') + 1)));
+  }
 
   private last: Promise<unknown> = Promise.resolve();
 
@@ -78,9 +90,16 @@ export class LibraryApp {
   openSheet = (): Promise<OpenResult> => this.inTurn(() => this.openSheetNow());
   forgetLetters = (): Promise<string[]> => this.inTurn(() => this.forgetLettersNow());
   /** After a check, when nobody is waiting. */
-  backUp = (): Promise<void> => this.inTurn(async () => ((await this.host.mayUseFiles()) ? this.bringBack().then(() => this.copyQuietly()) : undefined));
+  backUp = (): Promise<void> => this.inTurn(async () => ((await this.mayUseFiles()) ? this.bringBack().then(() => this.copyQuietly()) : undefined));
   /** One downloaded puzzle. False if it is here already. Only this waits its turn, so a slow site never holds up Check. */
   keep = (puzzle: Puzzle): Promise<boolean> => this.inTurn(() => this.keepNow(puzzle));
+  /** Difficulties and the owner's own tags for one puzzle. The copy follows with the next `backUp`. */
+  setTags = (id: string, tags: string[]): Promise<void> => this.inTurn(() => this.patch(id, {tags: tidyTags(tags)}));
+  choose = (change: Partial<Settings>): Promise<void> => this.inTurn(async () => this.prefs?.set(change));
+  /** Brings the notes made earlier to the folder for new ones. */
+  moveNotes = (): Promise<string[]> => this.inTurn(() => this.moveNotesNow());
+  /** Puts a newer version where the tablet's settings find it. */
+  fetchUpdate = (release: Release): Promise<{path: string} | {lines: string[]}> => this.inTurn(() => this.fetchUpdateNow(release));
   /** On request, so this one says how it went. */
   writeCopy = (): Promise<string[]> => this.inTurn(() => this.writeCopyNow());
   /** For sending back when something goes wrong. Holds no titles, no note names and no handwriting. */
@@ -96,7 +115,10 @@ export class LibraryApp {
     const store = new Store(this.dir, COPY);
     const saved = await store.load();
     this.library = saved ?? emptyLibrary();
-    this.printer = new Printer(this.host, this.dir);
+    const prefs = new Preferences(`${this.dir}/library`, COPY);
+    await prefs.load();
+    this.prefs = prefs;
+    this.printer = new Printer(this.host, this.dir, () => prefs.settings.folder);
     const hand = new Letters(`${this.dir}/library`, COPY);
     await hand.load();
     this.hand = hand;
@@ -137,6 +159,14 @@ export class LibraryApp {
       throw new Error('InkCross has not finished starting.');
     }
     return this.net;
+  }
+  get settings(): Settings {
+    return this.prefs?.settings ?? defaultSettings();
+  }
+  /** What the owner calls the place a puzzle came from. */
+  sourceName(id: string): string {
+    const known: Record<string, string> = {file: 'My files', sample: 'Samples', link: 'Typed addresses'};
+    return known[id] ?? this.downloads.views.find(v => v.id === id)?.name ?? 'Removed sites';
   }
   samples = (): LetterSample[] => samplesFor(this.letters.known);
   mayUseFiles = (): Promise<boolean> => this.host.mayUseFiles().catch(() => false);
@@ -208,6 +238,7 @@ export class LibraryApp {
   /** What an earlier install left in Document/Crosswords/Backup. Needs permission, so it may run late. */
   private async bringBack(): Promise<string[]> {
     try {
+      await this.prefs!.merge();
       await this.letters.merge();
       await this.downloads.merge();
       const {library, back} = await this.parts().store.mergeCopy(this.library);
@@ -225,6 +256,7 @@ export class LibraryApp {
       .store.writeCopy(this.library)
       .then(() => this.letters.writeCopy())
       .then(() => this.downloads.writeCopy())
+      .then(() => this.prefs!.writeCopy())
       .catch(e => note(`the copy could not be written: ${errorText(e)}`));
   }
 
@@ -333,6 +365,7 @@ export class LibraryApp {
       const n = await this.parts().store.writeCopy(this.library);
       await this.letters.writeCopy();
       await this.downloads.writeCopy();
+      await this.prefs!.writeCopy();
       return [`Copied ${n === 1 ? '1 puzzle' : `${n} puzzles`} to ${shown(COPY)}.`];
     } catch (e) {
       return ['The copy could not be written.', errorText(e)];
@@ -353,6 +386,123 @@ export class LibraryApp {
       return ['Saved the report. Send back this file:', shown(REPORT)];
     } catch (e) {
       return ['The report could not be saved.', errorText(e)];
+    }
+  }
+
+  /** The folders in a folder inside Note, or what stopped us from looking. */
+  folders = async (folder: string): Promise<{names: string[]} | {problem: string}> => {
+    if (!(await this.host.askToUseFiles())) {
+      return {problem: NEEDS_FILES};
+    }
+    try {
+      return {names: await step('look for folders', 10000, () => nativeModule().listFolders(notesIn(folder), 500))};
+    } catch (e) {
+      return {problem: errorText(e)};
+    }
+  };
+
+  /** How many of our notes are somewhere else than new ones, as far as we know. */
+  get strays(): number {
+    const paths = [...this.library.entries.map(e => e.note?.path), this.letters.sheet?.path];
+    return paths.filter(p => p && !isIn(p, this.settings.folder)).length;
+  }
+
+  private async moveNotesNow(): Promise<string[]> {
+    if (!(await this.host.askToUseFiles())) {
+      return [NEEDS_FILES];
+    }
+    const {folder} = this.settings;
+    let open: string | null;
+    let files: FoundFile[];
+    try {
+      open = await this.host.noteOpenNow();
+      files = await step('look for the notes', 30000, () => nativeModule().listFiles(NOTES, 10, ['.note'], 50000));
+    } catch (e) {
+      return ['InkCross could not tell which note is open, so it moved nothing.', errorText(e)];
+    }
+    const count = {moved: 0, open: 0, failed: 0};
+    const nameOf = (path: string) => path.slice(path.lastIndexOf('/') + 1);
+
+    /** Returns where the note is afterwards. */
+    const bring = async (known: string, code: string): Promise<string> => {
+      const here = files.find(f => f.path === known) ?? files.filter(f => f.name.includes(code)).sort((a, b) => b.modified - a.modified)[0];
+      if (!here) {
+        // Gone from the tablet. Opening the puzzle asks what to do about that.
+        return `${notesIn(folder)}/${nameOf(known)}`;
+      }
+      if (isIn(here.path, folder)) {
+        return here.path;
+      }
+      if (open && (open === here.path || nameOf(open) === here.name)) {
+        // The tablet may still save it, and that would go to the old place.
+        count.open++;
+        return here.path;
+      }
+      try {
+        const to = await freeNote(folder, here.name.replace(/\.note$/i, ''));
+        await this.host.moveNote(here.path, to);
+        count.moved++;
+        return to;
+      } catch (e) {
+        await note(`a note could not be moved: ${errorText(e)}`);
+        count.failed++;
+        return here.path;
+      }
+    };
+
+    for (const {id, note: ref} of this.library.entries) {
+      if (ref) {
+        const path = await bring(ref.path, codeInName(ref.path) ?? noteCode(this.library, id));
+        if (path !== ref.path) {
+          // At once, although the code in the name would also lead back to it.
+          await this.patch(id, {note: {...ref, path}});
+        }
+      }
+    }
+    const {sheet} = this.letters;
+    if (sheet) {
+      const path = await bring(sheet.path, sheet.code);
+      if (path !== sheet.path) {
+        await this.letters.setSheet({...sheet, path});
+      }
+    }
+    if (count.moved) {
+      await this.copyQuietly();
+    }
+    const notes = (n: number) => (n === 1 ? '1 note' : `${n} notes`);
+    const lines = count.moved ? [`Moved ${notes(count.moved)} to ${shown(notesIn(folder))}.`] : [];
+    if (count.open) {
+      lines.push('The note that is open right now stayed where it was. Open another note, then tap InkCross, More and Move notes.');
+    }
+    if (count.failed) {
+      lines.push(`${notes(count.failed)} could not be moved. Nothing in ${count.failed === 1 ? 'it' : 'them'} has changed.`);
+    }
+    return lines.length ? lines : ['All your notes are there already.'];
+  }
+
+  /** Asks GitHub. `newer` is null when this is the newest build. */
+  async lookForUpdate(): Promise<{newer: Release | null} | {problem: string}> {
+    if (!(await this.host.askToUseInternet())) {
+      return {problem: NEEDS_INTERNET};
+    }
+    try {
+      return {newer: await this.updates.look()};
+    } catch (e) {
+      return {problem: e instanceof SourceError ? e.message : errorText(e)};
+    }
+  }
+
+  private async fetchUpdateNow(release: Release): Promise<{path: string} | {lines: string[]}> {
+    if (!(await this.host.askToUseFiles())) {
+      return {lines: [NEEDS_FILES]};
+    }
+    // Nobody has promised that the plugin's own folder outlives an update.
+    await this.bringBack();
+    await this.copyQuietly();
+    try {
+      return {path: await this.updates.fetch(release)};
+    } catch (e) {
+      return {lines: [e instanceof SourceError ? e.message : errorText(e)]};
     }
   }
 

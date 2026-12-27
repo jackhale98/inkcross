@@ -3,6 +3,7 @@
  * forward once and never searches the same text twice.
  */
 import { cleanLine } from '../text/clueText';
+import { isDay } from './days';
 import { addressText, resolveLink, type Address } from './url';
 
 export interface FoundLink {
@@ -45,11 +46,6 @@ export function feedDate(text: string): string | undefined {
   const month = name ? MONTHS.indexOf(name.toLowerCase()) + 1 : 0;
   const date = month ? `${y}-${String(month).padStart(2, '0')}-${d!.padStart(2, '0')}` : iso;
   return date && isDay(date) ? date : undefined;
-}
-
-export function isDay(date: string): boolean {
-  const [, m, d] = date.split('-').map(Number);
-  return /^\d{4}-\d\d-\d\d$/.test(date) && m! >= 1 && m! <= 12 && d! >= 1 && d! <= 31;
 }
 
 /** What stands between the first `<name …>` and its end tag. */

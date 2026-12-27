@@ -1,6 +1,6 @@
-import {localDay, type LibraryEntry} from '@inkcross/core';
+import {isEmptyFilter, localDay, type Filter, type LibraryEntry, type Release} from '@inkcross/core';
 import React, {useCallback, useEffect, useRef, useState} from 'react';
-import {StyleSheet, Text, View} from 'react-native';
+import {StyleSheet, View} from 'react-native';
 
 import config from './PluginConfig.json';
 import {app, checker} from './src/app';
@@ -8,13 +8,18 @@ import {errorText} from './src/host/errors';
 import {nativeModule} from './src/host/native';
 import type {SourceView, Today} from './src/library/Downloads';
 import type {OpenChoices, OpenResult} from './src/library/LibraryApp';
-import {COPY, shown} from './src/library/paths';
+import {notesIn, shown} from './src/library/paths';
 import {Address} from './src/screens/Address';
+import {Calendar} from './src/screens/Calendar';
+import {describe, FilterScreen} from './src/screens/FilterScreen';
+import {Folder} from './src/screens/Folder';
 import {Library} from './src/screens/Library';
+import {More} from './src/screens/More';
 import {Review} from './src/screens/Review';
 import {Sources} from './src/screens/Sources';
 import {onShown} from './src/screens/shown';
-import {Button, Lines, mm} from './src/screens/ui';
+import {Tags} from './src/screens/Tags';
+import {Button, Gap, Heading, Lines, mm, Scale, SCALES, Words} from './src/screens/ui';
 
 type Screen =
   | {at: 'library'}
@@ -27,7 +32,26 @@ type Screen =
   | {at: 'sources'}
   /** Typing the address of a puzzle or a site. `start` is what did not work the last time. */
   | {at: 'address'; start?: string}
-  | {at: 'ask'; title: string; text: string; yes: string; go: () => void; other?: {label: string; go: () => void}};
+  /** The library by day. */
+  | {at: 'calendar'}
+  | {at: 'filter'}
+  /** What the owner calls one puzzle. */
+  | {at: 'tags'; id: string}
+  /** Where new notes go. */
+  | {at: 'folder'}
+  | {at: 'ask'; title: string; text: string | string[]; yes: string; go: () => void; other?: {label: string; go: () => void}};
+
+type Place = 'library' | 'more' | 'sources' | 'address' | 'calendar' | 'filter' | 'folder';
+/** Where the button at the top leads from each of these. */
+const BACK: Partial<Record<Screen['at'], {to: Place; label: string}>> = {
+  more: {to: 'library', label: 'Back to your puzzles'},
+  sources: {to: 'library', label: 'Back to your puzzles'},
+  calendar: {to: 'library', label: 'Back to your puzzles'},
+  filter: {to: 'library', label: 'Back to your puzzles'},
+  tags: {to: 'library', label: 'Back to your puzzles'},
+  address: {to: 'sources', label: 'Back to the sites'},
+  folder: {to: 'more', label: 'Back to the settings'},
+};
 
 const home = (): Screen => (checker.review ? {at: 'review'} : {at: 'library'});
 
@@ -43,6 +67,8 @@ const painted = async () => {
 export default function App(): React.JSX.Element {
   const [screen, setScreen] = useState<Screen>({at: 'busy', text: 'Opening your puzzles…'});
   const [lines, setLines] = useState<string[]>([]);
+  const [filter, setFilter] = useState<Filter>({});
+  const [page, setPage] = useState(0);
   /** A second tap while something is running does nothing. */
   const running = useRef(false);
 
@@ -137,22 +163,43 @@ export default function App(): React.JSX.Element {
     };
   };
 
-  const add = () =>
-    run('Looking for puzzle files…', async () => {
-      setLines(await app.addPuzzles(counting('Adding')));
-      return {at: 'library'};
-    });
-
-  const show = (at: 'library' | 'sources' | 'address') => {
+  const show = (at: Place) => {
     setLines([]);
     setScreen({at});
+    if (screen.at === 'tags') {
+      app.backUp();
+    }
   };
+  const showPuzzles = (which: Filter) => {
+    setFilter(which);
+    setPage(0);
+    show('library');
+  };
+  /** What just came in must not be hidden by a filter. */
+  const arrived = (said: string[]): Screen => {
+    setLines(said);
+    setFilter({});
+    setPage(0);
+    return {at: 'library'};
+  };
+
+  const add = () =>
+    run('Looking for puzzle files…', async () => {
+      return arrived(await app.addPuzzles(counting('Adding')));
+    });
+
   /** Work on the list of sites, which is what shows afterwards. */
   const onSites = (text: string, work: () => Promise<string[] | void>) =>
     run(text, async () => {
       setLines((await work()) ?? []);
       return {at: 'sources'};
     });
+
+  /** While the tablet is online for puzzles, it is also the moment to hear of a new version. */
+  const withNews = async (said: string[]): Promise<string[]> => {
+    const newer = await app.updates.glance(localDay(new Date()));
+    return newer ? [...said, `Build ${newer.build} of InkCross is out. Tap More to get it.`] : said;
+  };
 
   const today = () => {
     if (!app.downloads.anyOn) {
@@ -164,13 +211,11 @@ export default function App(): React.JSX.Element {
       setLines([]);
       const found: Today = await app.downloads.today(counting('Getting'));
       if (found.kind === 'done') {
-        setLines(found.lines);
-        return {at: 'library'};
+        return arrived(await withNews(found.lines));
       }
       const get = (newestOnly: boolean) => () => {
         run('Getting your puzzles…', async () => {
-          setLines(await found.get(newestOnly, counting('Getting')));
-          return {at: 'library'};
+          return arrived(await withNews(await found.get(newestOnly, counting('Getting'))));
         });
       };
       return {
@@ -199,7 +244,7 @@ export default function App(): React.JSX.Element {
     run('Trying this address…', async () => {
       const {ok, lines: said} = await app.downloads.add(address);
       setLines(said);
-      return ok ? {at: 'library'} : {at: 'address', start: address};
+      return ok ? arrived(said) : {at: 'address', start: address};
     });
 
   const teach = () =>
@@ -209,40 +254,119 @@ export default function App(): React.JSX.Element {
     });
 
   /** Work that only has something to say when it is done. */
-  const tell = (text: string, work: () => Promise<string[]>) => (): void => {
+  const tell = (text: string, work: () => Promise<string[]>, at: 'library' | 'more' = 'more') => (): void => {
     run(text, async () => {
       setLines(await work());
-      return {at: 'library'};
+      return {at};
     });
   };
 
+  const forget = () =>
+    setScreen({
+      at: 'ask',
+      title: 'Your handwriting',
+      text: 'Forget every letter InkCross has learned from you? Do this when somebody else is going to use this tablet. Your notes stay as they are.',
+      yes: 'Forget them',
+      go: tell('Forgetting your letters…', () => app.forgetLetters()),
+    });
+
+  const askToMove = (news: string) => {
+    const n = app.strays;
+    setScreen({
+      at: 'ask',
+      title: 'Move your notes too?',
+      text: [news, `${n === 1 ? 'You have 1 note' : `You have ${n} notes`} from InkCross in other folders. ${n === 1 ? 'It moves' : 'They move'} with everything you wrote.`],
+      yes: n === 1 ? 'Move it' : 'Move them',
+      go: tell('Moving your notes…', () => app.moveNotes()),
+    });
+  };
+
+  const useFolder = (folder: string) => {
+    app.choose({folder}).then(() => {
+      app.backUp();
+      const news = `New notes go to ${shown(notesIn(folder))}.`;
+      if (app.strays) {
+        askToMove(news);
+        return;
+      }
+      setLines([news]);
+      setScreen({at: 'more'});
+    });
+  };
+
+  const getUpdate = (release: Release) =>
+    run(`Getting build ${release.build}…`, async () => {
+      const got = await app.fetchUpdate(release);
+      if ('lines' in got) {
+        setLines(got.lines);
+        return {at: 'more'};
+      }
+      return {
+        at: 'ask',
+        title: `Build ${release.build} is ready to install`,
+        text: [
+          `It is on your tablet as ${shown(got.path)}.`,
+          'Close InkCross. Then open Settings → Apps → Plugins → Add Plugin on the tablet, and choose that file.',
+          'If InkCross then asks for a restart, restart the tablet. A copy of your puzzles is in Document/Crosswords, in case the tablet starts afresh.',
+        ],
+        yes: 'Close InkCross',
+        go: () => app.close(),
+      };
+    });
+
+  const update = () => {
+    if (app.updates.newer) {
+      askUpdate(app.updates.newer);
+      return;
+    }
+    run('Asking GitHub…', async () => {
+      setLines([]);
+      const found = await app.lookForUpdate();
+      if ('problem' in found || !found.newer) {
+        setLines(['problem' in found ? found.problem : 'You have the newest build.']);
+        return {at: 'more'};
+      }
+      return updateQuestion(found.newer);
+    });
+  };
+  const updateQuestion = (release: Release): Screen => ({
+    at: 'ask',
+    title: `Build ${release.build} is out`,
+    text: `InkCross can download it (${(release.size / 1e6).toFixed(1)} MB) to the MyStyle folder. The last step is yours: the tablet lets nobody but you install a plugin.`,
+    yes: 'Download it',
+    go: () => getUpdate(release),
+  });
+  const askUpdate = (release: Release) => setScreen(updateQuestion(release));
+
+  const back = BACK[screen.at];
+  const year = new Date().getFullYear();
+  const tagged = screen.at === 'tags' ? app.library.entries.find(e => e.id === screen.id) : undefined;
+
   return (
+    <Scale.Provider value={SCALES[app.settings.text]}>
     <View style={styles.page}>
       <View style={styles.head}>
-        <Text style={styles.name}>Crosswords</Text>
+        <Words style={styles.name}>Crosswords</Words>
         {screen.at === 'library' && (
           <>
-            <Button label="More" onPress={() => setScreen({at: 'more'})} />
-            <View style={styles.space} />
+            <Button label="More" onPress={() => show('more')} />
+            <Gap />
           </>
         )}
-        {(screen.at === 'more' || screen.at === 'sources' || screen.at === 'address') && (
+        {back && (
           <>
-            <Button
-              label={screen.at === 'address' ? 'Back to the sites' : 'Back to your puzzles'}
-              onPress={() => show(screen.at === 'address' ? 'sources' : 'library')}
-            />
-            <View style={styles.space} />
+            <Button label={back.label} onPress={() => show(back.to)} />
+            <Gap />
           </>
         )}
         <Button label="Close" onPress={() => app.close()} />
       </View>
 
-      {screen.at === 'busy' && <Text style={styles.busy}>{screen.text}</Text>}
+      {screen.at === 'busy' && <Words style={styles.busy}>{screen.text}</Words>}
 
       {screen.at === 'stuck' && (
         <View style={styles.panel}>
-          <Text style={styles.big}>InkCross could not start</Text>
+          <Heading>InkCross could not start</Heading>
           <Lines lines={[screen.why]} />
           <View style={styles.choices}>
             <Button main label="Try again" onPress={start} />
@@ -254,12 +378,20 @@ export default function App(): React.JSX.Element {
         <Library
           library={app.library}
           lines={lines}
-          year={new Date().getFullYear()}
+          year={year}
+          filter={filter}
+          filterText={isEmptyFilter(filter) ? '' : describe(filter, id => app.sourceName(id), year)}
+          page={page}
+          onPage={setPage}
           onOpen={open}
+          onTags={e => setScreen({at: 'tags', id: e.id})}
+          onCalendar={() => show('calendar')}
+          onFilter={() => show('filter')}
+          onShowAll={() => showPuzzles({})}
           onAdd={add}
           onToday={today}
           onSources={() => show('sources')}
-          onSamples={tell('Adding three samples…', () => app.addSamples())}
+          onSamples={tell('Adding three samples…', () => app.addSamples(), 'library')}
           onTeach={app.letters.offerSheet ? teach : undefined}
           onNotNow={() => app.letters.notNow().then(() => setScreen({at: 'library'}))}
         />
@@ -267,15 +399,15 @@ export default function App(): React.JSX.Element {
 
       {screen.at === 'ask' && (
         <View style={styles.panel}>
-          <Text style={styles.big}>{screen.title}</Text>
-          <Lines lines={[screen.text]} />
+          <Heading>{screen.title}</Heading>
+          <Lines lines={([] as string[]).concat(screen.text)} />
           <View style={styles.choices}>
             <Button main label={screen.yes} onPress={screen.go} />
-            <View style={styles.space} />
+            <Gap />
             {screen.other && (
               <>
                 <Button label={screen.other.label} onPress={screen.other.go} />
-                <View style={styles.space} />
+                <Gap />
               </>
             )}
             <Button label="Not now" onPress={() => setScreen({at: 'library'})} />
@@ -287,7 +419,7 @@ export default function App(): React.JSX.Element {
         <Sources
           views={app.downloads.views}
           lines={lines}
-          year={new Date().getFullYear()}
+          year={year}
           onTurn={(id, on) => app.downloads.turn(id, on).then(() => show('sources'))}
           onMore={v => onSites(`Getting puzzles from ${v.name}…`, () => app.downloads.more(v.id, counting('Getting')))}
           onRemove={removeSite}
@@ -308,50 +440,45 @@ export default function App(): React.JSX.Element {
         />
       )}
 
+      {screen.at === 'calendar' && <Calendar library={app.library} onDay={day => showPuzzles({day})} />}
+
+      {screen.at === 'filter' && (
+        <FilterScreen library={app.library} filter={filter} sourceName={id => app.sourceName(id)} onChange={setFilter} onShow={() => showPuzzles(filter)} />
+      )}
+
+      {tagged && (
+        <Tags
+          library={app.library}
+          entry={tagged}
+          year={year}
+          onTags={tags => app.setTags(tagged.id, tags).then(() => setScreen({at: 'tags', id: tagged.id}))}
+          onDone={() => show('library')}
+        />
+      )}
+
+      {screen.at === 'folder' && <Folder start={app.settings.folder} onList={app.folders} onUse={useFolder} />}
+
       {screen.at === 'more' && (
-        <View style={styles.panel}>
-          <Text style={styles.big}>Your handwriting</Text>
-          <Lines
-            lines={[
-              app.letters.count
-                ? `InkCross knows ${app.letters.count} of the 26 letters in your own writing. To teach it more, write on the letter sheet and tap Check there.`
-                : 'InkCross reads better once it has seen your letters. Write the alphabet on the letter sheet and tap Check there. It takes about two minutes.',
-            ]}
-          />
-          <View style={styles.choices}>
-            <Button label="Open the letter sheet" onPress={teach} />
-            {app.letters.count > 0 && (
-              <>
-                <View style={styles.space} />
-                <Button
-                  label="Forget my letters"
-                  onPress={() =>
-                    setScreen({
-                      at: 'ask',
-                      title: 'Your handwriting',
-                      text: 'Forget every letter InkCross has learned from you? Do this when somebody else is going to use this tablet. Your notes stay as they are.',
-                      yes: 'Forget them',
-                      go: tell('Forgetting your letters…', () => app.forgetLetters()),
-                    })
-                  }
-                />
-              </>
-            )}
-          </View>
-          <Text style={styles.big}>Your library</Text>
-          <Lines lines={[`InkCross keeps a copy of your puzzles in ${shown(COPY)}, and uses it if you ever have to install the plugin again.`]} />
-          <View style={styles.choices}>
-            <Button label="Update the copy now" onPress={tell('Copying your puzzles…', () => app.writeCopy())} />
-          </View>
-          <Text style={styles.big}>Something went wrong?</Text>
-          <Lines lines={['A report says what InkCross did and how long it took. It has no puzzle titles, note names or handwriting in it.']} />
-          <View style={styles.choices}>
-            <Button label="Save a report" onPress={tell('Saving the report…', () => app.writeReport())} />
-          </View>
-          <Text style={styles.version}>{`InkCross ${config.versionName}, build ${config.versionCode}`}</Text>
-        </View>
+        <More
+          settings={app.settings}
+          lines={lines}
+          letters={app.letters.count}
+          version={config.versionName}
+          build={config.versionCode}
+          newer={app.updates.newer}
+          onText={text => app.choose({text}).then(() => setScreen({at: 'more'}))}
+          strays={app.strays}
+          onFolder={() => show('folder')}
+          onMove={() => askToMove(`New notes go to ${shown(notesIn(app.settings.folder))}.`)}
+          onTeach={teach}
+          onForget={forget}
+          onCopy={tell('Copying your puzzles…', () => app.writeCopy())}
+          onUpdate={update}
+          onReport={tell('Saving the report…', () => app.writeReport())}
+        />
       )}
     </View>
+    </Scale.Provider>
   );
 }
 
@@ -360,9 +487,6 @@ const styles = StyleSheet.create({
   head: {flexDirection: 'row', alignItems: 'center', borderBottomWidth: 3, borderColor: '#000', paddingBottom: mm(3.5)},
   name: {flex: 1, fontFamily: 'serif', fontSize: mm(5.6), fontWeight: 'bold', color: '#000'},
   busy: {fontFamily: 'serif', fontSize: mm(5), color: '#000', marginTop: mm(14)},
-  panel: {flex: 1, paddingTop: mm(4)},
-  big: {fontFamily: 'serif', fontSize: mm(5.4), fontWeight: 'bold', color: '#000', marginTop: mm(6), marginBottom: mm(2.5)},
+  panel: {flex: 1},
   choices: {flexDirection: 'row', marginTop: mm(5)},
-  space: {width: mm(3)},
-  version: {fontSize: mm(2.7), color: '#333', marginTop: mm(8)},
 });

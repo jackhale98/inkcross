@@ -13,12 +13,35 @@ A library of crossword files on the tablet. Each puzzle is printed into a note o
 7. Solve. Tap **Check** whenever you like, on the page with the grid, and keep the pen up until the result appears. A triangle means wrong, and a "?" means InkCross could not read the letter.
 8. In the message that follows, tap **Go through them** to say what you wrote. InkCross learns from every answer.
 9. To check only a few squares, draw a lasso around them and tap **Check these**.
+10. **More** has the text size, the folder for your notes and new versions of InkCross.
 
 If something goes wrong, tap **InkCross**, **More**, **Save a report**, and send back `Document/Crosswords/InkCross report.txt`. It has no puzzle titles, note names, handwriting or web addresses you typed in it.
 
+## Finding a puzzle again
+
+- **Calendar** shows which days have puzzles. Tap a day to see them. Black days have something left to solve.
+- **Tags**, beside each puzzle, is for its difficulty and up to six words of your own.
+- **Filter** shows only the puzzles you have not started, the hard ones, those from one site, or those with a certain tag. **Show all** ends it.
+
+InkCross does not guess how hard a puzzle is, because the files do not say.
+
+## Squares with more than one letter
+
+Some puzzles have a rebus: a square that holds a whole word. Write the word small, with a little room between the letters, or write only its first letter. Both count. If InkCross shows a "?", tap **Go through them** and type what you wrote.
+
+## Where your notes go
+
+New notes go to `Note/Crosswords`. **More → Change** picks another folder in `Note`, or makes a new one. InkCross then offers to move the notes you already have, with everything you wrote. It leaves the note that is open where it is, and never replaces another note. **Move notes** under **More** brings the rest later.
+
+## New versions
+
+**More → Look for one** asks GitHub for the newest InkCross. If there is one, InkCross downloads it to `MyStyle` and tells you what to tap: a plugin cannot install itself, so the last step is **Settings → Apps → Plugins → Add Plugin**. It keeps the file only if it is exactly the one on the Releases page. Your puzzles are copied to `Document/Crosswords/Backup` first.
+
+InkCross also asks once a day by itself, when you get puzzles. It sends nothing about you or your puzzles.
+
 ## Downloads
 
-InkCross goes online only when you tap **Get today’s puzzles**, **Get 3** or **Try it**. Every site is off until you turn it on.
+InkCross goes online only when you tap **Get today’s puzzles**, **Get 3**, **Try it** or **Look for one**. Every site is off until you turn it on.
 
 | Site | What there is |
 |---|---|
@@ -42,11 +65,13 @@ The puzzles belong to the people who made them. They are for your own solving, s
 
 | What | Where |
 |---|---|
-| Your notes | `Note/Crosswords`, named like `2026-12-26 Universal [xw-7f3a2c].note`. Move or rename them as you like, but keep the `xw-…` code. |
+| Your notes | `Note/Crosswords` or the folder you chose, named like `2026-12-26 Universal [xw-7f3a2c].note`. Move or rename them as you like, but keep the `xw-…` code. |
 | Puzzle files | `Document/Crosswords` and `INBOX`, with their subfolders, and the top level of `Document` and `EXPORT`. InkCross only reads them. |
 | The library | The plugin's private folder: `library/library.json`, and one file for each puzzle in `library/puzzles`. |
 | Your sites | `library/sources.json` in the same place: what you turned on, the addresses you typed, and which puzzles came already. |
 | Your letters | `library/letters.json` in the same place. **More → Forget my letters** removes them, also from the second copy. InkCross sends them nowhere, but a tablet that syncs its `Document` folder takes the second copy along. |
+| Your settings | `library/settings.json` in the same place: the text size and the folder for notes. |
+| New versions | `MyStyle/InkCross-<build>.snplg`. You can delete it once it is installed. |
 | A second copy | `Document/Crosswords/Backup`, laid out the same. It is kept up to date, and read back when the library is new or damaged. |
 
 InkCross never changes or removes anything you wrote. Its marks go on a layer of their own, called InkCross, and that layer is the only thing it ever clears. If you write on that layer, Check stops and says so.

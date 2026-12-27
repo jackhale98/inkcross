@@ -34,6 +34,15 @@ class HostFilesTest {
   fun aMissingFolderIsEmpty() = assertEquals(0, HostFiles.list(File(temp.root, "none"), 3, listOf(".puz"), 9).size)
 
   @Test
+  fun foldersAreListedByNameWithoutHiddenOnesAndFiles() {
+    listOf("beta/x/a.note", "Alpha/a.note", ".trash/a.note", "gamma/a.note", "file.note").forEach { file(it) }
+    assertEquals(listOf("Alpha", "beta", "gamma"), HostFiles.folders(temp.root, 100))
+    assertEquals(listOf("Alpha", "beta"), HostFiles.folders(temp.root, 2))
+    assertEquals(emptyList<String>(), HostFiles.folders(File(temp.root, "none"), 100))
+    assertEquals(emptyList<String>(), HostFiles.folders(File(temp.root, "file.note"), 100))
+  }
+
+  @Test
   fun sizeAndTimeAreReported() {
     val f = file("a.puz", "12345").apply { setLastModified(1_700_000_000_000) }
     val found = HostFiles.list(temp.root, 0, listOf(".puz"), 9).single()

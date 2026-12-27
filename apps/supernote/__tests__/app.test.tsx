@@ -1,3 +1,4 @@
+import {createHash} from 'crypto';
 import {readFileSync} from 'fs';
 import {join} from 'path';
 import {act} from 'react-test-renderer';
@@ -58,7 +59,7 @@ test('a lost note is only printed again after a yes', async () => {
 test('the list turns pages instead of scrolling', async () => {
   const tablet = new FakeTablet();
   const ipuz = (n: number) => Buffer.from(JSON.stringify({version: 'http://ipuz.org/v2', kind: ['http://ipuz.org/crossword#1'], title: `Puzzle ${n}`, dimensions: {width: 3, height: 3}, puzzle: [[1, 2, 3], [4, 0, 0], [5, 0, 0]], clues: {Across: [[1, `${n}`]], Down: [[1, 'x']]}}));
-  for (let n = 1; n <= 9; n++) {
+  for (let n = 1; n <= 14; n++) {
     tablet.putPuzzle(`${STORAGE}/INBOX/${n}.ipuz`, ipuz(n));
   }
   const r = await openApp(tablet);
@@ -66,20 +67,20 @@ test('the list turns pages instead of scrolling', async () => {
   const shown = () => allText(r).filter(t => /^Puzzle \d/.test(t));
   const all = shown();
   expect(all.length).toBeGreaterThan(3);
-  expect(all.length).toBeLessThan(9);
+  expect(all.length).toBeLessThan(14);
   await press(r, 'Next  ›');
-  expect([...all, ...shown()].sort()).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `Puzzle ${n}`));
+  expect([...all, ...shown()].sort()).toEqual(Array.from({length: 14}, (_, i) => `Puzzle ${i + 1}`).sort());
   expect(buttons(r)).not.toContain('Next  ›');
   expect(r.root.findAll(n => /Scroll/.test(String((n.type as {displayName?: string}).displayName ?? n.type)))).toEqual([]);
 });
 
 test('old native code asks for a restart, and trying again works after it', async () => {
   const tablet = new FakeTablet();
-  tablet.native.API = 3;
+  tablet.native.API = 4;
   const r = await openApp(tablet);
   expect(allText(r).join(' ')).toMatch(/InkCross was updated\. Restart the tablet/);
   expect(allText(r)).not.toContain('No puzzles yet');
-  tablet.native.API = 4;
+  tablet.native.API = 5;
   await press(r, 'Try again');
   expect(allText(r)).toContain('No puzzles yet');
 });
@@ -107,9 +108,8 @@ test('the copy and the report can be asked for', async () => {
   const r = await openApp(tablet);
   await press(r, 'Try three samples');
   await press(r, 'More');
-  await press(r, 'Update the copy now');
+  await press(r, 'Copy now');
   expect(allText(r)).toContain('Copied 3 puzzles to Document/Crosswords/Backup.');
-  await press(r, 'More');
   await press(r, 'Save a report');
   expect(allText(r)).toContain('Document/Crosswords/InkCross report.txt');
 });
@@ -133,7 +133,8 @@ test('sites are off until the owner turns one on, and then one tap brings the we
   expect(buttons(r)).toEqual(['Close', 'Get them all', 'Only the newest', 'Not now']);
   await press(r, 'Only the newest');
   expect(allText(r)).toEqual(expect.arrayContaining(['Got 1 puzzle.', 'First Page']));
-  expect(tablet.requests).toHaveLength(2);
+  // The feed, the puzzle, and whether there is a new version of InkCross.
+  expect(tablet.requests.map(q => q.url.split('/')[2])).toEqual(['brendanemmettquigley.com', 'brendanemmettquigley.com', 'api.github.com']);
 });
 
 test('an address is typed on the tablet’s keyboard, and a wrong one can be mended', async () => {
@@ -175,8 +176,8 @@ test('the letter sheet is offered until it is filled in or turned down, and stay
   await press(r, 'Not now');
   expect(buttons(r)).not.toContain('Teach it');
   await press(r, 'More');
-  expect(buttons(r)).not.toContain('Forget my letters');
-  await press(r, 'Open the letter sheet');
+  expect(buttons(r)).not.toContain('Forget');
+  await press(r, 'Letter sheet');
   expect(new Set(tablet.opened).size).toBe(1);
   expect(buttons(await openApp(tablet))).not.toContain('Teach it');
 });
@@ -222,8 +223,233 @@ test('unsure letters are gone through one by one, and what the owner says is lea
   expect(tablet.boxes).toHaveLength(2);
   expect(allText(r)).toContain(`4 of ${[...entry.blocks].filter(b => b !== '#').length}`);
   await press(r, 'More');
-  await press(r, 'Forget my letters');
+  await press(r, 'Forget');
   await press(r, 'Forget them');
   expect(allText(r)).toContain('InkCross forgot your letters.');
   expect(app.letters.count).toBe(0);
+});
+
+const titles = (r: Awaited<ReturnType<typeof openApp>>) => ['Tiny One', 'Lunch Break', 'First Page'].filter(t => allText(r).includes(t));
+
+test('puzzles get tags, and the filter finds them', async () => {
+  const tablet = new FakeTablet();
+  let r = await openApp(tablet);
+  await press(r, 'Try three samples');
+  await press(r, 'Filter');
+  expect(allText(r).join(' ')).toContain('Tap Tags next to a puzzle');
+  await press(r, 'Back to your puzzles');
+  await press(r, 'Tags');
+  const [title] = allText(r).slice(allText(r).indexOf('Close') + 1);
+  await press(r, 'Medium');
+  await press(r, 'Hard');
+  await typeText(r, ' rainy  day ');
+  await press(r, 'Add');
+  expect(typed(r)).toBe('');
+  await typeText(r, 'Rainy Day');
+  await press(r, 'Add');
+  await press(r, 'Done');
+  expect(allText(r).filter(t => /Hard {2}· {2}rainy day$/.test(t))).toHaveLength(1);
+  // Nothing was printed, and no other puzzle has the tags.
+  expect(tablet.opened).toEqual([]);
+  await press(r, 'Filter');
+  await press(r, 'rainy day (1)');
+  await press(r, 'Hard');
+  await press(r, 'Show 1 puzzle');
+  expect(titles(r)).toEqual([title]);
+  expect(allText(r)).toContain('1 of 3 puzzles:  Hard  ·  rainy day');
+  await press(r, 'Filter');
+  await press(r, 'Solved');
+  expect(buttons(r)).not.toContain('Show 0 puzzles');
+  await press(r, 'Clear');
+  await press(r, 'Not started');
+  await press(r, 'Show 3 puzzles');
+  await press(r, 'Show all');
+  expect(allText(r)).toContain('3 puzzles');
+  r = await openApp(tablet);
+  expect(allText(r).filter(t => /Hard {2}· {2}rainy day$/.test(t))).toHaveLength(1);
+});
+
+test('the calendar leads to the puzzles of one day', async () => {
+  const tablet = new FakeTablet();
+  const ipuz = (title: string, date?: string) =>
+    Buffer.from(JSON.stringify({version: 'http://ipuz.org/v2', kind: ['http://ipuz.org/crossword#1'], title, ...(date ? {date} : {}), dimensions: {width: 3, height: 3}, puzzle: [[1, 2, 3], [4, 0, 0], [5, 0, 0]], clues: {Across: [[1, title]], Down: [[1, 'x']]}}));
+  tablet.putPuzzle(`${STORAGE}/INBOX/a.ipuz`, ipuz('Christmas Eve', '12/24/2026'));
+  tablet.putPuzzle(`${STORAGE}/INBOX/b.ipuz`, ipuz('Also Thursday', '12/24/2026'));
+  tablet.putPuzzle(`${STORAGE}/INBOX/daily20251130.ipuz`, ipuz('From its file name'));
+  tablet.putPuzzle(`${STORAGE}/INBOX/c.ipuz`, ipuz('Whenever'));
+  const r = await openApp(tablet);
+  await press(r, 'Add my files');
+  await press(r, 'Calendar');
+  expect(allText(r)).toEqual(expect.arrayContaining(['December 2026', 'Mon', 'Sun', '31']));
+  expect(buttons(r)).toEqual(['Back to your puzzles', 'Close', '242 puzzles', '‹  Year', '‹  Month', 'Without a date (1)']);
+  await press(r, '242 puzzles');
+  const list = () => allText(r).filter(t => ['Christmas Eve', 'Also Thursday', 'From its file name', 'Whenever'].includes(t)).sort();
+  expect(list()).toEqual(['Also Thursday', 'Christmas Eve']);
+  expect(allText(r).some(t => t.startsWith('2 of 4 puzzles:  Thu 24 Dec'))).toBe(true);
+  await press(r, 'Calendar');
+  await press(r, '‹  Year');
+  expect(allText(r)).toContain('November 2025');
+  await press(r, '30');
+  expect(list()).toEqual(['From its file name']);
+  await press(r, 'Calendar');
+  await press(r, 'Without a date (1)');
+  expect(list()).toEqual(['Whenever']);
+  // A filter must not hide what was just added.
+  tablet.putPuzzle(`${STORAGE}/INBOX/d.ipuz`, ipuz('Whenever', '01/01/2026').subarray(0));
+  await press(r, 'Add my files');
+  expect(list()).toHaveLength(4);
+});
+
+test('text comes in three sizes, whatever the tablet’s own font size is', async () => {
+  const tablet = new FakeTablet();
+  let r = await openApp(tablet);
+  const size = () => {
+    const texts = r.root.findAll(n => (n.type as unknown) === 'Text');
+    expect(texts.every(t => t.props.allowFontScaling === false)).toBe(true);
+    const {fontSize} = Object.assign({}, ...[texts.find(t => t.children.includes('Close'))!.props.style].flat(9).filter(Boolean));
+    return fontSize as number;
+  };
+  const medium = size();
+  await press(r, 'More');
+  await press(r, 'Large');
+  const large = size();
+  await press(r, 'Small');
+  const small = size();
+  expect([medium / large, small / large].map(n => Number(n.toFixed(2)))).toEqual([0.8, 0.68]);
+  r = await openApp(tablet);
+  expect(size()).toBe(small);
+});
+
+test('new notes go where the owner wants them, and older ones stay', async () => {
+  const tablet = new FakeTablet();
+  tablet.notes.set(`${STORAGE}/Note/Puzzles/Daily/x.note`, tablet.notes.get(tablet.current!)!);
+  const r = await openApp(tablet);
+  await press(r, 'Try three samples');
+  await press(r, /^First Page/);
+  expect(tablet.opened[0]).toMatch(/\/Note\/Crosswords\/First Page/);
+  await press(r, 'More');
+  expect(allText(r)).toContain('Note/Crosswords');
+  await press(r, 'Change');
+  await press(r, 'Up');
+  expect(buttons(r)).toEqual(expect.arrayContaining(['Crosswords›', 'Puzzles›']));
+  await press(r, 'Puzzles›');
+  await press(r, 'Daily›');
+  expect(allText(r)).toContain('Note/Puzzles/Daily');
+  await typeText(r, ' 2026: / ');
+  await press(r, 'Add');
+  await press(r, 'Use this folder');
+  expect(allText(r)).toContain('New notes go to Note/Puzzles/Daily/2026.');
+  expect(buttons(r)).toEqual(['Close', 'Move it', 'Not now']);
+  await press(r, 'Not now');
+  await press(r, /^Lunch Break/);
+  expect(tablet.opened[1]).toMatch(/\/Note\/Puzzles\/Daily\/2026\/Lunch Break/);
+  await press(r, /^First Page/);
+  expect(tablet.opened[2]).toBe(tablet.opened[0]);
+
+  // Its note is the one that is open now.
+  await press(r, 'More');
+  await press(r, 'Move notes');
+  await press(r, 'Move it');
+  expect(allText(r).join(' ')).toContain('The note that is open right now stayed where it was.');
+  await press(r, 'Back to your puzzles');
+  await press(r, /^Lunch Break/);
+  await press(r, 'More');
+  await press(r, 'Move notes');
+  await press(r, 'Move it');
+  expect(allText(r)).toContain('Moved 1 note to Note/Puzzles/Daily/2026.');
+  expect(buttons(r)).not.toContain('Move notes');
+});
+
+describe('a new version', () => {
+  const newest = 'https://api.github.com/repos/jackhale98/inkcross/releases/latest';
+  const build = Number(require('../PluginConfig.json').versionCode);
+  const url = (n: number) => `https://github.com/jackhale98/inkcross/releases/download/build-${n}/InkCross.snplg`;
+  const release = (n: number, bytes: string) =>
+    JSON.stringify({tag_name: `build-${n}`, assets: [{name: 'InkCross.snplg', size: 7400000, digest: `sha256:${createHash('sha256').update(bytes).digest('hex')}`, browser_download_url: url(n)}]});
+  const inMyStyle = (tablet: FakeTablet) => tablet.under(`${STORAGE}/MyStyle`);
+
+  test('is looked for, downloaded and left for the owner to install', async () => {
+    const tablet = new FakeTablet();
+    tablet.web.set(newest, release(build, 'old'));
+    const r = await openApp(tablet);
+    await press(r, 'Try three samples');
+    await press(r, 'More');
+    await press(r, 'Look for one');
+    expect(allText(r)).toContain('You have the newest build.');
+    tablet.web.set(newest, release(build + 1, 'the package'));
+    tablet.web.set(url(build + 1), 'the package');
+    await press(r, 'Look for one');
+    expect(allText(r)).toContain(`Build ${build + 1} is out`);
+    expect(inMyStyle(tablet)).toEqual([]);
+    await press(r, 'Download it');
+    expect(inMyStyle(tablet)).toEqual([`${STORAGE}/MyStyle/InkCross-${build + 1}.snplg`]);
+    expect(allText(r).join(' ')).toContain('Settings → Apps → Plugins → Add Plugin');
+    // A copy of the library first, because nobody promised that the private folder stays.
+    expect(tablet.text(`${STORAGE}/Document/Crosswords/Backup/library.json`)).toContain('Lunch Break');
+    await press(r, 'Close InkCross');
+    expect(tablet.viewsClosed).toBe(1);
+  });
+
+  test('that arrives damaged is not kept, and trouble is explained', async () => {
+    const tablet = new FakeTablet();
+    tablet.web.set(newest, release(build + 1, 'the package'));
+    tablet.web.set(url(build + 1), 'half a pack');
+    const r = await openApp(tablet);
+    await press(r, 'More');
+    await press(r, 'Look for one');
+    await press(r, 'Download it');
+    expect(inMyStyle(tablet)).toEqual([]);
+    expect(allText(r)).toContain('The download did not arrive in one piece. Try again.');
+    expect(buttons(r)).toContain(`Get build ${build + 1}`);
+    tablet.wifi = false;
+    await press(r, `Get build ${build + 1}`);
+    await press(r, 'Download it');
+    expect(allText(r).join(' ')).toMatch(/Wi-Fi/);
+    for (const [answer, says] of [[403, /wait/], [500, /does not understand/], ['<html>', /does not understand/], [404, /newest build/]] as const) {
+      const other = new FakeTablet();
+      other.web.set(newest, answer);
+      const s = await openApp(other);
+      await press(s, 'More');
+      await press(s, 'Look for one');
+      expect(allText(s).join(' ')).toMatch(says);
+    }
+  });
+
+  test('is mentioned once a day while getting puzzles', async () => {
+    const tablet = new FakeTablet();
+    tablet.web.set('https://brendanemmettquigley.com/feed/', '<rss></rss>');
+    tablet.web.set(newest, release(build + 1, 'x'));
+    const r = await openApp(tablet);
+    await press(r, 'Try three samples');
+    await press(r, 'Sites');
+    await press(r, 'Off');
+    await press(r, 'Get today’s puzzles');
+    expect(allText(r)).toContain(`Build ${build + 1} of InkCross is out. Tap More to get it.`);
+    await press(r, 'Get today’s puzzles');
+    expect(tablet.requests.filter(q => q.url === newest)).toHaveLength(1);
+  });
+});
+
+test('many tags come in pages, and there is an end to them', async () => {
+  const r = await openApp(new FakeTablet());
+  await press(r, 'Try three samples');
+  const {app}: typeof import('../src/app') = require('../src/app');
+  const names = Array.from({length: 18}, (_, i) => `tag ${String.fromCharCode(97 + i)}`);
+  for (const [i, e] of app.library.entries.entries()) {
+    await act(() => app.setTags(e.id, names.slice(i * 6, i * 6 + 6)));
+  }
+  await press(r, 'Filter');
+  const shown = () => buttons(r).filter(b => /^tag .+\(1\)$/.test(b)).length;
+  expect(shown()).toBe(8);
+  await press(r, 'Next  ›');
+  await press(r, 'Next  ›');
+  expect(shown()).toBe(2);
+  await press(r, 'Back to your puzzles');
+  await press(r, 'Tags');
+  await typeText(r, 'one more');
+  expect(buttons(r)).not.toContain('Add');
+  expect(allText(r)).toContain('A puzzle can have 6 tags besides its difficulty.');
+  // Difficulties always have room.
+  await press(r, 'Hard');
+  expect(app.library.entries.some(e => e.tags?.includes('Hard') && e.tags.length === 7)).toBe(true);
 });

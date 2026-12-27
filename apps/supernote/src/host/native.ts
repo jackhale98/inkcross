@@ -41,6 +41,8 @@ export interface HostNative {
   writeText(path: string, text: string): Promise<number>;
   appendText(path: string, text: string): Promise<number>;
   listFiles(root: string, depth: number, endings: string[], limit: number): Promise<FoundFile[]>;
+  /** Names of the folders directly in `root`. */
+  listFolders(root: string, limit: number): Promise<string[]>;
   /** Only ever deletes page pictures in the plugin's own `print` folder. */
   clearPrints(dir: string): Promise<number>;
   renderPng(pageJson: string, fontsJson: string, path: string): Promise<{fontProblems?: string}>;
@@ -50,13 +52,15 @@ export interface HostNative {
   readLetters(net: string, letters: number[][][]): Promise<(number[] | null)[]>;
   /** HTTPS only. Rejects when no answer came, with the name of the exception as its code. */
   download(url: string, headers: Record<string, string>, timeoutMs: number, maxBytes: number): Promise<NativeDownload>;
+  /** The same into a file, which appears only if its hash is right. Rejects for any status but 200. */
+  downloadTo(url: string, headers: Record<string, string>, timeoutMs: number, maxBytes: number, sha256: string, path: string): Promise<number>;
   toast(message: string): Promise<boolean>;
   deviceInfo(): Promise<Record<string, unknown>>;
   delay(ms: number): Promise<boolean>;
 }
 
 /** What the Kotlin side must at least offer. See API in InkCrossNativeModule.kt. */
-const NEEDED = 4;
+const NEEDED = 5;
 
 export function nativeModule(): HostNative {
   const found = NativeModules.InkCrossNative as HostNative | undefined;

@@ -25,6 +25,14 @@ object HostFiles {
     return out
   }
 
+  /** The names of the folders directly in `root`, for choosing one. Hidden ones are skipped. */
+  fun folders(root: File, limit: Int): List<String> =
+      (root.listFiles() ?: emptyArray())
+          .filter { it.isDirectory && !it.name.startsWith(".") }
+          .map { it.name }
+          .sortedWith(String.CASE_INSENSITIVE_ORDER)
+          .take(limit)
+
   /** Reads a whole file, unless it is larger than `maxBytes`. */
   fun read(file: File, maxBytes: Long): ByteArray {
     require(file.isFile) { "there is no such file" }

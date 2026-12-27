@@ -47,12 +47,12 @@ export async function press(r: ReactTestRenderer, label: string | RegExp): Promi
   await settle(r);
 }
 
-const box = (r: ReactTestRenderer) => r.root.find(n => typeof n.type !== 'string' && !!n.props.onChangeText && !!n.props.onSelectionChange);
+const box = (r: ReactTestRenderer) => r.root.find(n => typeof n.type !== 'string' && !!n.props.onChangeText && (n.type as {name?: string}).name === 'Box');
 export const typed = (r: ReactTestRenderer): string => box(r).props.value;
 /** What the box holds after typing, and where the cursor is then. */
 export async function typeText(r: ReactTestRenderer, value: string, cursor = value.length): Promise<void> {
   await act(async () => {
     box(r).props.onChangeText(value);
-    box(r).props.onSelectionChange({nativeEvent: {selection: {start: cursor, end: cursor}}});
+    box(r).props.onSelectionChange?.({nativeEvent: {selection: {start: cursor, end: cursor}}});
   });
 }

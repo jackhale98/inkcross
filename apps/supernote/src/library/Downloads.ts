@@ -34,7 +34,7 @@ const MANY = 3;
 export const HANDFUL = 3;
 
 const FILE = 'sources.json';
-const NEEDS_INTERNET = 'InkCross needs to use the internet to do this. Try again, and choose Always allow.';
+export const NEEDS_INTERNET = 'InkCross needs to use the internet to do this. Try again, and choose Always allow.';
 const BUSY = 'InkCross is still busy with the last download. Try again in a moment.';
 
 /** What the screen shows of a source. */
