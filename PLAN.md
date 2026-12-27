@@ -442,7 +442,14 @@ Build in this order and measure each on the owner's own writing:
 - It tells apart 26 capitals, the 18 small letters that look different, and ink that is no letter. A small letter counts only once the owner's own samples show that they write it small.
 - The owner's samples are compared by the network's last 96 numbers, not by a second matcher. Each pulls towards its letter, the more so the closer it is.
 - Tested on 60 writers, each left out of the training of the network that read them: with one sample of each letter, 98.7% of capitals right and 0.54% sure and wrong. Small letters: 97.1% and 0.99%. Without samples, capitals: 96.8% and 0.35%, with 11% unsure. The full table is in `tools/letter-model/README.md`.
-- The owner's 75 letters from Gate 1, never used for training or tuning, read by the final network and replayed through the whole of Check: 73 right. One of the two misses is a C that a person would read as an L.
+- The owner's 75 letters from Gate 1 were never used for training or for choosing settings. The final network read them in a replay of the whole of Check, on the pretend tablet, and no stroke changed:
+
+  | Samples of the owner's own | Read right | Unsure | Sure and wrong |
+  |---|---|---|---|
+  | None | 73 of 75 | 19 | 1 |
+  | The other two grids | 73 of 75 | 3 | 2 |
+
+- **So one target is not met on the owner's own ink.** 97% read right is met. "Fewer than 1 in 100 confidently wrong" is met on the 60 writers but not here, with 2 in 75. One is a C with a sharp corner that a person would read as an L. The other is a D read as a B. 75 letters are too few to tune on, so Gate 3 decides: count the triangles on squares that were right.
 - **Teaching is for everyone, at the owner's request.** InkCross prints a letter sheet into a note, and Check on that note learns from it. Slips are marked and left out. Letters confirmed in puzzles teach it too. The tablet does not train the network: it only keeps samples and compares.
 - **Step 4, the second opinion of `recognizeElements`, is left out for now.** That reader knows words. It would turn a wrong letter into the right one whenever that makes a word, which is what honest checking forbids. It would also cost half a second a word. Look at it again only if Gate 3 shows too many "?".
 
@@ -548,7 +555,7 @@ Then update section 3, write `docs/gate-1.md` with the measurements and decision
 
 - *Added at the owner's request:* a letter sheet for teaching any user's handwriting, and a screen to go through unsure and wrong squares, both moved here from Phase 6
 
-**Done when:** replay tests on the owner's exported strokes meet the section 8 targets, and no code path edits or deletes the user's strokes. **Gate 3: the owner solves one full puzzle.** Built on 27 December 2026 as versionCode 3, and waiting for Gate 3.
+**Done when:** replay tests on the owner's exported strokes meet the section 8 targets, and no code path edits or deletes the user's strokes. **Gate 3: the owner solves one full puzzle.** Built on 27 December 2026 as versionCode 3, and waiting for Gate 3. The replay met the target for letters read right, but not the one for being confidently wrong. See section 8.
 
 ### Phase 5: Downloads
 
