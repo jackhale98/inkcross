@@ -4,6 +4,7 @@ import {PluginManager} from 'sn-plugin-lib';
 
 import {check, setViewOpen} from './src/check';
 import {probeDownload} from './src/download';
+import {stoppedSteps} from './src/journal';
 import {onChange, onStep, report, restoreReport, saveReport, type Step} from './src/report';
 import {findPrivateDir, openTestNote, startTest} from './src/start';
 
@@ -53,7 +54,13 @@ export default function App(): React.JSX.Element {
     onChange(show);
     findPrivateDir()
       .then(restoreReport)
-      .then(show)
+      .then(() => {
+        show();
+        const steps = stoppedSteps();
+        if (steps.length && !report()?.answers.checksDone) {
+          setMessage(`The tablet closed the plugin during: ${steps.join('; ')}. The test now leaves that out.`);
+        }
+      })
       .catch(e => setMessage(String((e as Error).message)));
     return () => {
       setViewOpen(false);

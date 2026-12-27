@@ -4,6 +4,7 @@ import sdk from 'sn-plugin-lib/package.json';
 import {probeDownload} from './download';
 import {expectedFontPath, type Face} from './fonts';
 import {HostError, unwrap, withTimeout} from './host';
+import {openJournal} from './journal';
 import {nativeModule, type FontPaths, type ImageMatch, type InkCrossNative} from './native';
 import {beginReport, note, report, saveReport, stamp, step, setPrivateDir} from './report';
 import {buildTestPage} from './testPage';
@@ -11,6 +12,8 @@ import {samplePages} from './samplePages';
 import config from '../PluginConfig.json';
 
 export const STORAGE = '/storage/emulated/0';
+
+const VERSION = `${config.versionName}-${config.versionCode}`;
 
 const PERMISSIONS = [
   ['plugin.permission.FILE:READ', 'To read the test note you write in.'],
@@ -30,6 +33,7 @@ export async function findPrivateDir(): Promise<string> {
     throw new HostError('no-dir', 'The plugin folder is unknown.');
   }
   setPrivateDir(dir);
+  await openJournal(dir, VERSION);
   return dir;
 }
 
@@ -128,6 +132,7 @@ export async function startTest(): Promise<StartResult> {
   // S1
   note('S1', 'sn-plugin-lib', sdk.version);
   await step('S1', 'device', 5000, () => native.deviceInfo());
+  await step('S1', 'why the plugin host last stopped', 5000, () => native.lastExits());
   await step('S1', 'device type', 5000, () => PluginManager.getDeviceType());
   const here = await step(
     'S1',
@@ -141,8 +146,6 @@ export async function startTest(): Promise<StartResult> {
     v => ({type: v.path.slice(v.path.lastIndexOf('.')), inNoteFolder: v.path.startsWith(`${STORAGE}/Note/`)}),
   );
   const size = here && (await step('S1', 'page size of the open note', 5000, () => pageSize(here.path, here.page)));
-  await step('S1', 'pen', 5000, async () => unwrap(await PluginCommAPI.getPenInfo()));
-  await step('S1', 'folders', 5000, async () => ({external: await FileUtils.getExternalDirPath()}));
   const templates = await step(
     'S1',
     'system templates',
@@ -153,7 +156,8 @@ export async function startTest(): Promise<StartResult> {
   const width = size?.width ?? 1404;
   const height = size?.height ?? 1872;
 
-  const network = probeDownload();
+  // From here on something is in Document, whatever happens next.
+  await saveReport();
 
   // S2
   const fonts = (await step('S2', 'fonts', 5000, () => findFonts(dir))) ?? {regular: '', bold: '', italic: '', boldItalic: ''};
@@ -208,7 +212,7 @@ export async function startTest(): Promise<StartResult> {
     }
   }
   if (!made) {
-    await network;
+    await probeDownload();
     await saveReport();
     return {ok: false, message: 'The tablet would not create the test note. The results so far are saved.'};
   }
@@ -253,7 +257,8 @@ export async function startTest(): Promise<StartResult> {
     }
   });
 
-  await network;
+  // One thing at a time, so that the journal always knows which step was running.
+  await probeDownload();
   const saved = await saveReport();
   return saved
     ? {ok: true, message: 'The test page is ready.'}

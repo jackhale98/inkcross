@@ -1,5 +1,7 @@
 package com.inkcross.host
 
+import android.app.ActivityManager
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
@@ -78,7 +80,29 @@ class InkCrossNativeModule(private val context: ReactApplicationContext) :
           putDouble("xdpi", metrics.xdpi.toDouble())
           putDouble("ydpi", metrics.ydpi.toDouble())
           putDouble("maxHeapMb", Runtime.getRuntime().maxMemory() / 1048576.0)
+          // Several SDK calls assume there is one, and throw where nothing can catch it if there is not.
+          putBoolean("hasActivity", context.currentActivity != null)
         }
+      }
+
+  /** Android's own note of why the plugin host last stopped: a crash, too little memory, or a normal exit. */
+  @ReactMethod
+  fun lastExits(promise: Promise) =
+      work(promise) {
+        val list = Arguments.createArray()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+          val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+          for (exit in manager.getHistoricalProcessExitReasons(null, 0, 5)) {
+            list.pushMap(
+                Arguments.createMap().apply {
+                  putDouble("at", exit.timestamp.toDouble())
+                  putInt("reason", exit.reason)
+                  putInt("status", exit.status)
+                  putString("description", exit.description)
+                })
+          }
+        }
+        list
       }
 
   @ReactMethod
@@ -94,6 +118,14 @@ class InkCrossNativeModule(private val context: ReactApplicationContext) :
   @ReactMethod
   fun writeText(path: String, text: String, promise: Promise) =
       work(promise) { writeAtomically(File(path), text.toByteArray(Charsets.UTF_8)).toDouble() }
+
+  /** For the journal. No sync to disk: the line only has to outlive the plugin, not a power cut. */
+  @ReactMethod
+  fun appendText(path: String, text: String, promise: Promise) =
+      work(promise) {
+        FileOutputStream(File(path), true).use { it.write(text.toByteArray(Charsets.UTF_8)) }
+        text.length
+      }
 
   @ReactMethod
   fun writeBase64(path: String, base64: String, promise: Promise) =

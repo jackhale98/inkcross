@@ -29,9 +29,11 @@ export interface ImageMatch {
 /** See android/app/src/main/java/com/inkcross/host/InkCrossNativeModule.kt. */
 export interface InkCrossNative {
   deviceInfo(): Promise<Record<string, unknown>>;
+  lastExits(): Promise<Record<string, unknown>[]>;
   readText(path: string): Promise<string | null>;
   readBase64(path: string): Promise<string | null>;
   writeText(path: string, text: string): Promise<number>;
+  appendText(path: string, text: string): Promise<number>;
   writeBase64(path: string, base64: string): Promise<number>;
   sha256Base64(base64: string): Promise<string>;
   renderPng(pageJson: string, fontsJson: string, path: string): Promise<Record<string, unknown>>;

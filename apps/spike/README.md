@@ -15,11 +15,11 @@ A probe plugin for the Supernote Nomad. It makes its own test note, asks you to 
 9. Answer the five short questions that open. If they don't, tap **InkCross Spike**.
 10. Send back the newest `spike-….json` from `Document/Crosswords/Debug`.
 
-If something stops, tap **InkCross Spike** again. The results so far are already saved, so send the file anyway.
+If the plugin closes by itself, open it again and tap **Start**. It names the step that was running and leaves it out. If tapping the button does nothing, close the note, open it again and retry. When you cannot get further, send the newest file, and a photo of the screen if there is no file.
 
 ## What is in the file
 
-Your strokes from the test page, a picture of that page, timings, the tablet's model and firmware, and your answers. It has no serial number and no names of your other notes. Your handwriting is in it, so it stays out of the repository.
+Your strokes from the test page, a picture of that page, timings, the tablet's model and firmware, why the plugin system last stopped, and your answers. It has no serial number and no names of your other notes. Your handwriting is in it, so it stays out of the repository.
 
 ## Probes
 

@@ -11,6 +11,8 @@ jest.mock('../src/start', () => ({
   openTestNote: jest.fn(() => Promise.resolve(true)),
   startTest: jest.fn(() => Promise.resolve({ok: true, message: 'The test page is ready.'})),
 }));
+const mockStopped: string[] = [];
+jest.mock('../src/journal', () => ({stoppedSteps: () => mockStopped}));
 jest.mock('../src/report', () => ({
   onChange: jest.fn(),
   onStep: jest.fn(),
@@ -59,4 +61,13 @@ test('after both checks the questions come up, and the last answer finishes the 
   expect(mockReport.current.answers).toMatchObject({sharp: 'Yes', cleared: 'Yes', size: 'Grid 2 (medium)'});
   expect(textOf(r.toJSON())).toContain('Document/Crosswords/Debug/spike-x.json');
   expect(labels(r)).toEqual(['Close']);
+});
+
+test('after the tablet closed the plugin, the screen says where and Start is still there', async () => {
+  mockReport.current = null;
+  mockStopped.push('S2 createNote with our picture');
+  const r = await mount();
+  mockStopped.pop();
+  expect(textOf(r.toJSON())).toContain('closed the plugin during: S2 createNote with our picture');
+  expect(labels(r)[0]).toBe('Start');
 });

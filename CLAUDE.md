@@ -89,4 +89,8 @@ This is section 3 of `PLAN.md`. Change it there.
 | 25 | `requestPermission` answers 0 for deny, 1 for once, 2 for always and -1 for cancelled. Reading or writing without permission gives errors 1503 and 1501. | DOC | Treat anything above 0 as granted. |
 | 26 | Device type 4 is the Nomad and 5 is the Manta. Layer 0 is the main layer, -1 the background, and 1 to 3 are custom. | SDK, DOC | Marks go on a custom layer if S7 allows it. |
 | 27 | The spike builds on JDK 17 with Gradle 8.13, although the docs ask for JDK 19 or later. | SDK (built here, 26 Dec 2026) | Use JDK 17. |
+| 28 | On the owner's Nomad the plugin installs, opens and asks for permissions. | FIELD (owner, 27 Dec 2026, versionCode 2) | SDK 0.2.5 is accepted that far. |
+| 29 | That build closed by itself right after the permission questions. The likely cause is `getExternalDirPath`. | ASSUMED | versionCode 3 leaves it out, and reports `hasActivity` to settle it. |
+| 30 | `getExternalDirPath`, `getFileList`, `getImageList` and the file selector use `getCurrentActivity()` with no check. If there is no activity they throw on the native thread, where no `catch` of ours sees it. | SDK | Do not call them. A test in the spike enforces it. |
+| 31 | An uncaught native exception goes to the tablet's handler for the whole plugin. | SDK (React Native 0.79 source) | Write a line to the private folder before every risky call, so the step can be named and left out next time. |
 <!-- /copy:facts -->

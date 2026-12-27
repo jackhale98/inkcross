@@ -1,5 +1,9 @@
+import {readdirSync, readFileSync} from 'node:fs';
+import {join} from 'node:path';
+
 import {cellBox, type GridGeometry} from '@inkcross/core';
 
+import {unfinished} from '../src/journal';
 import {FakeTablet, type Behaviour} from './fakeTablet';
 
 type Modules = {
@@ -10,9 +14,11 @@ type Modules = {
 
 function boot(tablet: FakeTablet): Modules {
   jest.resetModules();
-  jest.doMock('sn-plugin-lib', () => tablet.sdk);
+  tablet.closed = false;
+  const sdk = Object.fromEntries(Object.entries(tablet.sdk).map(([name, part]) => [name, tablet.mortal(part)]));
+  jest.doMock('sn-plugin-lib', () => sdk);
   jest.doMock('../src/fonts', () => ({expectedFontPath: () => ''}));
-  jest.doMock('react-native', () => ({NativeModules: {InkCrossNative: tablet.native}}));
+  jest.doMock('react-native', () => ({NativeModules: {InkCrossNative: tablet.mortal(tablet.native)}}));
   return {start: require('../src/start'), check: require('../src/check'), report: require('../src/report')};
 }
 
@@ -172,4 +178,78 @@ test('without the native module the owner is told, not left waiting', async () =
   const result = await run(start.startTest());
   expect(result.ok).toBe(false);
   expect(result.message).toContain('native part');
+});
+
+/** Presses Start, and again after each time the tablet closes the plugin, like a patient owner. */
+async function startUntilDone(tablet: FakeTablet) {
+  for (let loads = 1; loads <= 6; loads++) {
+    const m = boot(tablet);
+    let result: Awaited<ReturnType<Modules['start']['startTest']>> | undefined;
+    m.start.startTest().then(r => (result = r));
+    for (let i = 0; i < 400 && !result && !tablet.closed; i++) {
+      await jest.advanceTimersByTimeAsync(500);
+    }
+    if (result) {
+      return {m, result, loads};
+    }
+  }
+  throw new Error('the test never got to its end');
+}
+
+const custom = (args: any[]) => String(args[0]?.template).includes('/');
+test.each<[string, number, string, NonNullable<Behaviour['closesPlugin']>]>([
+  ['the page size', 2, 'S1 page size of the open note', call => call === 'getPageSize'],
+  ['the list of templates', 2, 'S1 system templates', call => call === 'getNoteSystemTemplates'],
+  ['a note with our picture', 2, 'S2 createNote with our picture', (call, args) => call === 'createNote' && custom(args)],
+  ['a page with our picture', 2, 'S3 insertNotePage 2 with our picture', call => call === 'insertNotePage'],
+  ['a direct write to Document', 2, 'files direct write to Document', (call, args) => call === 'writeText' && args[0].startsWith('/storage/')],
+  ['the download', 2, 'S9 download with Kotlin', call => call === 'download'],
+])('if the tablet closes the plugin at %s, the next Start goes on without it', async (_, loads, step, closesPlugin) => {
+  const tablet = new FakeTablet({closesPlugin});
+  const done = await startUntilDone(tablet);
+  expect(done.result.ok).toBe(true);
+  // getPageSize is asked in more than one place, and each place has to be found once.
+  expect(done.loads).toBeGreaterThanOrEqual(loads);
+  const result = reportFile(tablet);
+  expect(result.earlier).toContain(`> ${step}\n`);
+  expect(result.steps.some((s: any) => step.endsWith(s.name) && /before/.test(s.error ?? ''))).toBe(true);
+  expect(await run(done.m.start.openTestNote())).toBe(true);
+});
+
+test('if no note can be made at all, the results so far still reach Document', async () => {
+  const tablet = new FakeTablet({closesPlugin: call => call === 'createNote'});
+  const {result, loads} = await startUntilDone(tablet);
+  expect(loads).toBe(3);
+  expect(result).toMatchObject({ok: false, message: expect.stringContaining('would not create')});
+  expect(find(reportFile(tablet), 'device').ok).toBe(true);
+});
+
+test('the journal blames only a step that never ended, in this version, and never a question', async () => {
+  const text = '= 1-2 x\n> S1 a\n= 1-3 x\n> S1 b\n< S1 b\n> S2 c\n= 1-3 y\n> S2 d\n< S2 d\n';
+  expect(unfinished(text, '1-3')).toEqual(['S2 c']);
+  expect(unfinished('', '1-3')).toEqual([]);
+  const tablet: FakeTablet = new FakeTablet({closesPlugin: (call, args) => call === 'requestPermission' && args[0].includes('INTERNET') && !tablet.files.has('asked')});
+  const first = boot(tablet);
+  first.start.startTest();
+  await jest.advanceTimersByTimeAsync(5000);
+  expect(tablet.closed).toBe(true);
+  tablet.files.set('asked', 'yes');
+  const again = await run(boot(tablet).start.startTest());
+  expect(again.ok).toBe(true);
+  expect(find(reportFile(tablet), 'plugin.permission.INTERNET').ok).toBe(true);
+});
+
+test('no SDK call that throws where nothing can catch it when there is no activity', () => {
+  const java = readFileSync(
+    join(__dirname, '../node_modules/sn-plugin-lib/android/src/main/java/com/ratta/supernote/pluginlib/modules/RTNFileModule.java'),
+    'utf8',
+  );
+  const unsafe = java
+    .split(/@Override/)
+    .filter(m => m.includes('getCurrentActivity()'))
+    .map(m => /public void (\w+)\(/.exec(m)![1]!);
+  expect(unsafe).toContain('getExternalDirPath');
+  const src = join(__dirname, '../src');
+  const ours = readdirSync(src).map(f => readFileSync(join(src, f), 'utf8')).join('\n');
+  expect(unsafe.filter(name => ours.includes(`.${name}(`))).toEqual([]);
 });

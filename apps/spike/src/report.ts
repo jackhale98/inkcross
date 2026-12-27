@@ -1,6 +1,7 @@
 import {FileUtils} from 'sn-plugin-lib';
 
-import {errorText, withTimeout} from './host';
+import {errorText, HostError, withTimeout} from './host';
+import {begins, earlierRuns, ends, stoppedHere} from './journal';
 import {nativeModule} from './native';
 
 export interface Step {
@@ -29,6 +30,8 @@ export interface Report {
   checks: unknown[];
   penLog: unknown[];
   answers: Record<string, string>;
+  /** The journal of earlier loads of this version, for when the tablet closed the plugin. */
+  earlier: string;
 }
 
 let current: Report | null = null;
@@ -67,6 +70,7 @@ export function beginReport(root: string, plugin: string): Report {
     checks: [],
     penLog: [],
     answers: {},
+    earlier: earlierRuns(),
   };
   return current;
 }
@@ -85,6 +89,14 @@ export async function step<T>(
   run: () => Promise<T>,
   summarize: (value: T) => unknown = v => v,
 ): Promise<T | undefined> {
+  const key = `${probe} ${name}`;
+  if (stoppedHere(key)) {
+    const skipped: Step = {probe, name, at: Date.now() - startedMs, ms: 0, ok: false, error: '[skipped] The tablet closed the plugin here before.'};
+    current?.steps.push(skipped);
+    progress(skipped);
+    return undefined;
+  }
+  await begins(key);
   const from = Date.now();
   const entry: Step = {probe, name, at: from - startedMs, ms: 0, ok: false};
   let value: T | undefined;
@@ -97,6 +109,7 @@ export async function step<T>(
     entry.error = errorText(e);
   }
   entry.ms = Date.now() - from;
+  await ends(key);
   current?.steps.push(entry);
   progress(entry);
   return value;
@@ -114,6 +127,9 @@ export function setPrivateDir(dir: string): void {
   privateDir = dir;
 }
 
+const DIRECT = 'files direct write to Document';
+const COPY = 'files copy to Document';
+
 const privateCopy = () => `${privateDir}/current-test.json`;
 
 export async function saveReport(): Promise<boolean> {
@@ -130,12 +146,16 @@ export async function saveReport(): Promise<boolean> {
     }
   }
   try {
-    await withTimeout('shared save', 10000, () => nativeModule().writeText(current!.reportPath, text));
+    if (stoppedHere(DIRECT)) {
+      throw new HostError('skipped', 'The tablet closed the plugin here before.');
+    }
+    await begins(DIRECT);
+    await withTimeout('shared save', 10000, () => nativeModule().writeText(current!.reportPath, text)).finally(() => ends(DIRECT));
     shared = true;
   } catch (e) {
     current.steps.push({
       probe: 'files',
-      name: 'direct write to Document',
+      name: DIRECT.slice('files '.length),
       at: Date.now() - startedMs,
       ms: 0,
       ok: false,
@@ -148,6 +168,10 @@ export async function saveReport(): Promise<boolean> {
 
 /** If the host will not let our own code write to Document, its file API may still copy there. */
 async function copyThroughSdk(): Promise<boolean> {
+  if (stoppedHere(COPY)) {
+    return false;
+  }
+  await begins(COPY);
   try {
     const target = current!.reportPath;
     await withTimeout('private save', 10000, () => nativeModule().writeText(privateCopy(), JSON.stringify(current)));
@@ -155,6 +179,8 @@ async function copyThroughSdk(): Promise<boolean> {
     return await withTimeout('copy to Document', 10000, () => FileUtils.copyFile(privateCopy(), target));
   } catch {
     return false;
+  } finally {
+    await ends(COPY);
   }
 }
 

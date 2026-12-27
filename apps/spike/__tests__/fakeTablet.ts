@@ -20,6 +20,8 @@ export interface Behaviour {
   recogniserHangs?: boolean;
   sharedWriteFails?: boolean;
   offline?: boolean;
+  /** Names of calls that make the tablet close the plugin, as an uncaught native exception does. */
+  closesPlugin?: (call: string, args: any[]) => boolean;
 }
 
 const ok = (result: unknown) => Promise.resolve({success: true, result, error: null});
@@ -40,9 +42,23 @@ export class FakeTablet {
   messages: string[] = [];
   viewShown = 0;
   touched: string[] = [];
+  closed = false;
   private next = 1;
 
   constructor(readonly how: Behaviour = {}) {}
+
+  /** Once the plugin is closed nothing answers any more, until it is loaded again. */
+  mortal<T extends Record<string, any>>(calls: T): T {
+    return Object.fromEntries(
+      Object.entries(calls).map(([name, call]) => [
+        name,
+        (...args: any[]) => {
+          this.closed ||= this.how.closesPlugin?.(name, args) ?? false;
+          return this.closed ? new Promise(() => undefined) : call(...args);
+        },
+      ]),
+    ) as T;
+  }
 
   write(points: {x: number; y: number}[], penType = 10): FakeElement {
     const uuid = `u${this.next++}`;
@@ -70,6 +86,11 @@ export class FakeTablet {
 
   native = {
     deviceInfo: () => Promise.resolve({model: 'fake'}),
+    lastExits: () => Promise.resolve([]),
+    appendText: (path: string, text: string) => {
+      this.files.set(path, (this.files.get(path) ?? '') + text);
+      return Promise.resolve(text.length);
+    },
     readText: (path: string) => Promise.resolve(this.files.get(path) ?? null),
     readBase64: (path: string) => Promise.resolve(this.files.get(path) ?? null),
     writeText: (path: string, text: string) => {
@@ -117,7 +138,6 @@ export class FakeTablet {
     FileUtils: {
       exists: (p: string) => Promise.resolve(this.files.has(p) || p === this.notePath || p.startsWith('/data/plugin/raw/')),
       makeDir: () => Promise.resolve(true),
-      getExternalDirPath: () => Promise.resolve([]),
       renameToFile: (a: string, b: string) => {
         this.files.set(b, this.files.get(a) ?? '');
         this.files.delete(a);
@@ -181,7 +201,6 @@ export class FakeTablet {
     PluginCommAPI: {
       getCurrentFilePath: () => ok(this.openPath),
       getCurrentPageNum: () => ok(this.openPage),
-      getPenInfo: () => ok({type: 10}),
       getNoteSystemTemplates: () => ok([{name: 'style_white'}]),
       createElement: (type: number) => ok({uuid: `u${this.next++}`, type, numInPage: 1, layerNum: 0, userData: ''}),
       insertPageElements: (elements: FakeElement[], _page: number, layer: number) => {
