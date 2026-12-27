@@ -10,7 +10,7 @@ const out = join(here, 'build');
 const esbuild = createRequire(join(root, 'tools/package.json'))('esbuild');
 
 mkdirSync(out, { recursive: true });
-for (const f of ['index.html', 'app.js', 'letters.js']) copyFileSync(join(here, f), join(out, f));
+for (const f of ['index.html', 'style.css', 'app.js', 'letters.js']) copyFileSync(join(here, f), join(out, f));
 
 esbuild.buildSync({
   entryPoints: [join(root, 'packages/core/src/index.ts')],
@@ -24,10 +24,10 @@ esbuild.buildSync({
 });
 
 const puzzles = [
-  ['five', 'Tiny One, 5 × 5', 'five.puz'],
-  ['nine', 'Lunch Break, 9 × 9', 'nine.puz'],
-  ['fifteen', 'First Page, 15 × 15', 'fifteen.puz'],
-  ['sunday', 'Size test, 21 × 21', 'twenty-one.puz'],
+  ['five', 'Tiny One', 'five.puz'],
+  ['nine', 'Lunch Break', 'nine.puz'],
+  ['fifteen', 'First Page', 'fifteen.puz'],
+  ['sunday', 'Sunday Size', 'twenty-one.puz'],
 ].map(([key, name, file]) => ({ key, name, file: readFileSync(join(root, 'packages/core/test/fixtures', file)).toString('base64') }));
 writeFileSync(
   join(out, 'puzzles.js'),

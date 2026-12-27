@@ -3,102 +3,74 @@
 <head>
 <meta charset="utf-8">
 <title>InkCross try-out</title>
-<meta name="claude:search" content="A handwriting crossword to try in the browser. Write capital letters straight onto a printed crossword page with a pen, finger or mouse, then tap Check: it reads the handwriting, marks wrong squares with a small triangle and unclear ones with a question mark. White newspaper-style page on a ballpoint-blue desk. Opens .puz and .ipuz crossword files and can be taught your letters.">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Arimo:ital,wght@0,400;0,700;1,400;1,700&family=Schibsted+Grotesk:wght@400;600;800&display=swap">
-<style>
-:root{color-scheme:light dark;--desk:light-dark(#2b5fd0,#1b2f70);--side:light-dark(#fff,#131f4d);--ink:light-dark(#14161c,#f2f4fb);--soft:light-dark(#4b5162,#b9c2e2);--line:light-dark(#d5dbea,#34437f);--key:light-dark(#fff,#0f1940);--key-ink:light-dark(#14161c,#f2f4fb);--pink:#ff9fb3;--bad:light-dark(#b3122f,#ffb3c1)}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
-*{box-sizing:border-box;min-width:0}
-html,body{height:100%}
-body{margin:0;background:var(--desk);color:var(--ink);font:16px/1.45 "Schibsted Grotesk",system-ui,sans-serif;display:grid;grid-template:auto minmax(0,1fr) auto auto/minmax(0,1fr);overflow:hidden}
-header{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:10px 16px;color:#fff}
-h1{font-size:24px;line-height:1.05;font-weight:800;margin:0 auto 0 0}
-h2{font-size:19px;line-height:1.2;margin:0}
-p{margin:0}
-button,select,.file{font:600 16px/1.2 "Schibsted Grotesk",system-ui,sans-serif;min-height:44px;border:0;border-radius:8px;background:var(--key);color:var(--key-ink);padding:0 14px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px}
-select{padding-right:8px;max-width:100%}
-button:disabled{opacity:.45;cursor:default}
-button[aria-pressed=true]{background:#14161c;color:#fff}
-:focus-visible,.file:focus-within{outline:3px solid var(--pink);outline-offset:2px}
-svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
-#file{position:absolute;opacity:0;width:1px;height:1px}
-#stage{position:relative;overflow:hidden;touch-action:none;cursor:crosshair;user-select:none;-webkit-user-select:none}
-#stage.erase{cursor:cell}
-#stage.drop{outline:4px dashed #fff;outline-offset:-10px}
-canvas{display:block}
-#stage canvas{position:absolute;inset:0;width:100%;height:100%}
-.tools{display:flex;flex-wrap:wrap;gap:8px;padding:10px 16px;align-items:center}
-.set{display:flex;gap:2px}.set>*{border-radius:0;padding:0 12px}.set>:first-child{border-radius:8px 0 0 8px}.set>:last-child{border-radius:0 8px 8px 0}
-#check{background:var(--pink);color:#14161c;font-weight:800;font-size:18px;padding:0 26px;margin-left:auto}
-.count{background:var(--key);color:var(--key-ink);display:flex;align-items:center;font-weight:600}
-aside{background:var(--side);padding:14px 16px;overflow:auto;max-height:36vh;display:grid;grid-auto-rows:max-content;gap:14px;align-content:start}
-#status{font-size:17px;font-weight:600}
-#status.bad{color:var(--bad)}
-.row{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center}
-label.tick{display:flex;gap:10px;align-items:center;min-height:44px;cursor:pointer}
-.tick input{width:22px;height:22px;accent-color:#2b5fd0}
-aside button,aside select{background:light-dark(#e6ecfb,#24357a);color:var(--ink)}
-#cards{display:flex;gap:12px;overflow-x:auto;padding:0 0 6px;margin:0;list-style:none}
-#cards:empty{display:none}
-#cards li{flex:0 0 268px;display:grid;grid-template-columns:72px minmax(0,1fr);gap:4px 12px;align-items:start;border-top:1px solid var(--line);padding-top:12px}
-#cards .see{grid-row:span 2;width:72px;height:72px;min-height:0;padding:0;background:#fff;border:1px solid var(--line);overflow:hidden}
-#cards b{display:block}
-.pick{display:flex;flex-wrap:wrap;gap:6px}
-.pick button{padding:0;width:44px;font-size:18px}
-.pick select{padding:0 6px}
-.note{color:var(--soft);font-size:15px;max-width:62ch}
-[hidden]{display:none!important}
-@media(min-width:980px){
- body{grid-template:auto minmax(0,1fr) auto/minmax(0,1fr) 372px}
- header,.tools{grid-column:1}
- aside{grid-column:2;grid-row:1/-1;max-height:none;padding:22px 24px;gap:18px}
- #cards{display:grid;gap:14px;overflow:visible}#cards li{flex:auto}
- #status{font-size:21px;line-height:1.25}
-}
-@media(max-width:560px){header{padding:8px 12px}.tools{padding:8px 12px;gap:6px}.set>*{padding:0 10px}aside{padding:10px 12px;max-height:29vh;gap:10px}#zoom{display:none}#check{padding:0 16px}.file span{display:none}#puzzle{flex:1 1 130px}h1{font-size:20px}}
-</style>
+<meta name="claude:search" content="A handwriting crossword app for a tablet. Write capital letters in the squares with a pencil, finger or mouse, then tap Check: it reads the handwriting, marks wrong squares in red and asks about letters it cannot read. White page, black grid, blue ink, and a yellow highlighter for the current clue. Opens .puz and .ipuz crossword files, and can be taught your letters.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Arimo:ital,wght@0,400;0,700;1,400;1,700&display=swap">
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header>
-  <h1>InkCross</h1>
-  <select id="puzzle" aria-label="Puzzle"></select>
-  <select id="squares" aria-label="Size of the squares"><option value="auto">Standard squares</option><option value="large-grid">Large squares</option></select>
-  <label class="file" title="Open a .puz or .ipuz file"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19V5h6l2 3h10v11z"/></svg><span>Open a file</span><input id="file" type="file" accept=".puz,.ipuz" aria-label="Open a .puz or .ipuz file"></label>
+<header id="head">
+  <button id="library" aria-haspopup="dialog" aria-label="Puzzles">
+    <canvas id="icon" width="68" height="68"></canvas>
+    <span><b id="title">InkCross</b><small id="progress"></small></span>
+    <svg class="small" viewBox="0 0 24 24"><path d="M6 9.500l6 6 6-6"/></svg>
+  </button>
+  <button id="cancel" class="text" hidden>Cancel</button>
+  <div id="tools" role="toolbar" aria-label="Writing tools">
+    <button id="undo" aria-label="Undo" disabled><svg viewBox="0 0 24 24"><path d="M8.500 4.500L4 9l4.500 4.500M4.500 9H15a5 5 0 010 10h-4"/></svg></button>
+    <button id="redo" aria-label="Redo" disabled><svg viewBox="0 0 24 24"><path d="M15.500 4.500L20 9l-4.500 4.500M19.500 9H9a5 5 0 000 10h4"/></svg></button>
+    <button id="eraser" aria-label="Eraser" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M9 19.500l-4.800-4.800a1.700 1.700 0 010-2.400l8.100-8.100a1.700 1.700 0 012.400 0l5.100 5.100a1.700 1.700 0 010 2.400L12 19.500zM8 8.500l7.500 7.500M8.500 19.500H20"/></svg></button>
+    <button id="more" aria-label="More" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12h.01M12 12h.01M16 12h.01" stroke-width="2.400"/></svg></button>
+  </div>
 </header>
-<main id="stage" tabindex="0" aria-label="Crossword page. Write in the squares with a pen, finger or mouse."><canvas id="paper"></canvas><canvas id="ink"></canvas></main>
-<div class="tools" role="toolbar" aria-label="Writing tools">
-  <div class="set">
-    <button id="pen" aria-pressed="true" aria-label="Pen" title="Pen"><svg viewBox="0 0 24 24"><path d="M4 20l1-5L16 4l4 4L9 19z M13.500 6.500l4 4"/></svg></button>
-    <button id="eraser" aria-pressed="false" aria-label="Eraser" title="Eraser: removes whole strokes"><svg viewBox="0 0 24 24"><path d="M8 20l-5-5L14 4l7 7-9 9z M8.500 9.500l7 7 M8 20h13"/></svg></button>
-  </div>
-  <div class="set">
-    <button id="undo" aria-label="Undo" title="Undo"><svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5 M4 9h10a6 6 0 010 12h-3"/></svg></button>
-    <button id="redo" aria-label="Redo" title="Redo"><svg viewBox="0 0 24 24"><path d="M15 14l5-5-5-5 M20 9H10a6 6 0 000 12h3"/></svg></button>
-    <button id="clear" aria-label="Clear the page" title="Clear the page. Undo brings it back."><svg viewBox="0 0 24 24"><path d="M4 7h16 M9 7V4h6v3 M6 7l1 13h10l1-13"/></svg></button>
-  </div>
-  <div class="set" id="zoom">
-    <button id="out" aria-label="Zoom out" title="Zoom out"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
-    <button id="in" aria-label="Zoom in" title="Zoom in"><svg viewBox="0 0 24 24"><path d="M5 12h14 M12 5v14"/></svg></button>
-  </div>
-  <div class="set" id="pager">
-    <button id="prev" aria-label="Previous page"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
-    <span class="count" id="count"></span>
-    <button id="next" aria-label="Next page"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
-  </div>
-  <button id="check">Check</button>
+<button id="check">Check</button>
+<section id="band" data-kind="note">
+  <div role="status"><span id="label"></span><p id="text"></p></div>
+  <button id="go" hidden>Go through them</button>
+  <nav aria-label="Clues">
+    <button id="prev" aria-label="Previous clue"><svg viewBox="0 0 24 24"><path d="M14.500 5.500L8 12l6.500 6.500"/></svg></button>
+    <button id="next" aria-label="Next clue"><svg viewBox="0 0 24 24"><path d="M9.500 5.500L16 12l-6.500 6.500"/></svg></button>
+  </nav>
+</section>
+<main id="stage" tabindex="0" aria-label="Crossword grid. Write in the squares with a pencil, finger or mouse. Tap a square to see its clue.">
+  <canvas id="paper"></canvas><canvas id="ink"></canvas>
+  <button id="fit" hidden>Whole grid</button>
+</main>
+<section id="lists" aria-label="All clues"></section>
+
+<div id="pop" role="dialog" aria-label="What it read" hidden></div>
+<div id="menu" role="menu" hidden>
+  <button role="menuitem" id="teach"><span>Teach it your letters<small id="known"></small></span><svg viewBox="0 0 24 24"><path d="M4 20l1.200-4.800L16.500 3.900a1.500 1.500 0 012.100 0l1.500 1.500a1.500 1.500 0 010 2.100L8.800 18.800zM14.500 6l3.500 3.500"/></svg></button>
+  <button role="menuitem" id="nomad"><span>See it on a Nomad page</span><svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8.500 7h7v6h-7zM8.500 16.500h7"/></svg></button>
+  <label><span>Show what it read</span><input type="checkbox" id="show"></label>
+  <label id="flipRow"><span>Grid on the right</span><input type="checkbox" id="flip"></label>
+  <claude-comment hidden><button role="menuitem"><span>Comment</span><svg viewBox="0 0 24 24"><path d="M4 5h16v11h-8l-5 4v-4H4z"/></svg></button></claude-comment>
+  <claude-share hidden><button role="menuitem"><span>Share</span><svg viewBox="0 0 24 24"><path d="M12 15V3.500M8 7l4-4 4 4M6 11H5v9.500h14V11h-1"/></svg></button></claude-share>
+  <button role="menuitem" id="forget" class="red"><span>Forget my letters</span></button>
+  <button role="menuitem" id="clear" class="red"><span>Clear my writing</span><svg viewBox="0 0 24 24"><path d="M4.500 6.500h15M9 6.500V4h6v2.500M6.500 6.500l1 14h9l1-14"/></svg></button>
 </div>
-<aside aria-label="Results">
-  <p id="status" role="status">Opening the puzzle…</p>
-  <ul id="cards"></ul>
-  <div class="row">
-    <button id="teach">Teach it your letters</button>
-    <button id="forget" hidden>Forget my letters</button>
-    <label class="tick"><input type="checkbox" id="show"> Show what it read</label>
+
+<dialog id="shelf" aria-labelledby="shelfTitle">
+  <div class="bar"><h2 id="shelfTitle">Puzzles</h2><button class="text" data-close>Done</button></div>
+  <div class="scroll">
+    <p id="fileError" role="alert" hidden></p>
+    <ul id="covers"></ul>
+    <p class="foot">Your writing and your files stay on this device.</p>
   </div>
-  <p class="note" id="about"></p>
-  <p class="note">Two fingers move and zoom the page. With a mouse, use the wheel. Your writing stays in this browser.</p>
-</aside>
+</dialog>
+<dialog id="preview" aria-labelledby="previewTitle">
+  <div class="bar"><h2 id="previewTitle">On a Nomad</h2><button class="text" data-close>Done</button></div>
+  <div class="scroll">
+    <div class="picks">
+      <div class="seg" id="size" role="group" aria-label="Size of the squares"><button value="auto" aria-pressed="true">Standard</button><button value="large-grid" aria-pressed="false">Large squares</button></div>
+      <div class="seg" id="leaf" role="group" aria-label="Page"></div>
+    </div>
+    <p id="mm"></p>
+    <canvas id="sheet" width="1404" height="1872"></canvas>
+  </div>
+</dialog>
+<input type="file" id="file" accept=".puz,.ipuz" aria-label="Open a .puz or .ipuz file" hidden>
+<i id="probe" hidden></i>
 <script src="core.js"></script>
 <script src="letters.js"></script>
 <script src="puzzles.js"></script>
