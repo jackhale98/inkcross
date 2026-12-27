@@ -22,8 +22,8 @@ export function Button({label, onPress, main, off}: {label: string; onPress: () 
 }
 
 /** For grids of keys, or on its own when `big`. `small` is for keys with a few letters on them. */
-export const Key = ({label, big, small, width, height = 11, onPress}: {label: string; big?: boolean; small?: boolean; width?: `${number}%`; height?: number; onPress: () => void}) => (
-  <TouchableOpacity activeOpacity={1} accessibilityRole="button" style={[styles.key, big ? styles.bigKey : {width, height: mm(height)}]} onPress={onPress}>
+export const Key = ({label, big, small, width, onPress}: {label: string; big?: boolean; small?: boolean; width?: `${number}%`; onPress: () => void}) => (
+  <TouchableOpacity activeOpacity={1} accessibilityRole="button" style={[styles.key, big ? styles.bigKey : {width}]} onPress={onPress}>
     <Text style={[styles.letter, big && styles.bigLetter, small && styles.smallLetter]}>{label}</Text>
   </TouchableOpacity>
 );
@@ -91,7 +91,7 @@ const styles = StyleSheet.create({
   mainLabel: {color: '#fff'},
   offLabel: {color: '#bbb'},
   line: {fontSize: mm(3.2), lineHeight: mm(4.7), color: '#000'},
-  key: {borderWidth: 1, borderColor: '#000', alignItems: 'center', justifyContent: 'center'},
+  key: {height: mm(11), borderWidth: 1, borderColor: '#000', alignItems: 'center', justifyContent: 'center'},
   bigKey: {width: mm(14), height: mm(14), marginRight: mm(3), borderWidth: 2},
   letter: {fontSize: mm(4.4), color: '#000'},
   bigLetter: {fontSize: mm(7), fontWeight: 'bold'},

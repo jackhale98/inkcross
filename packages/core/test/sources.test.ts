@@ -168,8 +168,9 @@ describe('when something goes wrong', () => {
 describe('addresses', () => {
   test.each([
     'http://example.com/a.puz', 'https://localhost/a.puz', 'https://192.168.1.4/a.puz', 'https://user:pass@example.com/', 'https://example.com:8080/',
-    'https://exa mple.com/', 'file:///sdcard/Note/a.note', 'javascript:alert(1)', 'https://', 'https://example.com/<a>', `https://example.com/${'a'.repeat(3000)}`, '',
-  ])('%.40s is refused', text => expect(parseAddress(text)).toBeNull());
+    'https://exa mple.com/', 'file:///sdcard/Note/a.note', 'javascript:alert(1)', 'https://', 'https://example.com/<a>', '',
+  ])('%s is refused', text => expect(parseAddress(text)).toBeNull());
+  test('an endless one is refused', () => expect(parseAddress(`https://example.com/${'a'.repeat(3000)}`)).toBeNull());
 
   test('links on a page are followed the way a browser would', async () => {
     const hrefs = ['b.puz', './c.puz', '../d.puz', '../../../../e.puz', '/f.puz', '//example.com/g.puz', 'http://example.com/h.puz', '?i.puz', '#j.puz', 'mailto:k.puz', 'javascript:l.puz', 'https://other.example/m.puz', 'n o.puz', 'p.puz?a=1&amp;b=2', 'b.puz'];

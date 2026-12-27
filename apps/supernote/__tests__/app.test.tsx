@@ -5,7 +5,7 @@ import {act} from 'react-test-renderer';
 import {cellBox} from '@inkcross/core';
 
 import {FakeTablet, STORAGE} from './fakeTablet';
-import {allText, buttons, openApp, press, settle} from './screens';
+import {allText, buttons, openApp, press, settle, typed, typeText} from './screens';
 
 const fixture = (name: string) => new Uint8Array(readFileSync(join(__dirname, '../../../packages/core/test/fixtures', name)));
 
@@ -136,25 +136,31 @@ test('sites are off until the owner turns one on, and then one tap brings the we
   expect(tablet.requests).toHaveLength(2);
 });
 
-test('an address is typed with our own keys, and a wrong one can be mended', async () => {
+test('an address is typed on the tablet’s keyboard, and a wrong one can be mended', async () => {
   const tablet = new FakeTablet();
   tablet.web.set('https://my-site.com/a.puz', fixture('nine.puz'));
   const r = await openApp(tablet);
   await press(r, 'Choose sites');
   await press(r, 'Type an address');
   expect(buttons(r)).not.toContain('Try it');
-  const type = async (...keys: string[]) => {
-    for (const k of keys) {
-      await press(r, k);
-    }
-  };
-  await type(...'my-sit', 'Capitals', 'E', 'Undo', 'Capitals', 'e', '.com', '/', 'b', '.puz');
-  expect(allText(r)).toEqual(expect.arrayContaining(['https://my-site.com/b.puz▏', 'This is one puzzle. InkCross will download it.']));
+  // A keyboard may put a space after a word.
+  await typeText(r, 'https://my-site .com/b.puz ');
+  expect(typed(r)).toBe('https://my-site.com/b.puz');
+  expect(allText(r)).toContain('This is one puzzle. InkCross will download it.');
   await press(r, 'Try it');
-  expect(allText(r)).toEqual(expect.arrayContaining(['https://my-site.com/b.puz▏', 'There is no puzzle at this address.']));
-  await type('Undo', 'Undo', 'Undo', 'Undo', 'Undo', 'a', '.puz', 'Try it');
+  expect(typed(r)).toBe('https://my-site.com/b.puz');
+  expect(allText(r)).toContain('There is no puzzle at this address.');
+  await typeText(r, 'https://my-site.com/a.puz');
+  expect(allText(r)).not.toContain('There is no puzzle at this address.');
+  await press(r, 'Try it');
   expect(allText(r)).toEqual(expect.arrayContaining(['Added “Lunch Break”.', 'Lunch Break']));
-  await type('Sites', 'Type an address', ...'x', '.com', '/', '{yyyy}', '{MM}', '{dd}', '.puz');
+  await press(r, 'Sites');
+  await press(r, 'Type an address');
+  await typeText(r, 'https://x.com/.puz', 'https://x.com/'.length);
+  for (const k of ['{yyyy}', '{MM}', '{dd}']) {
+    await press(r, k);
+  }
+  expect(typed(r)).toBe('https://x.com/{yyyy}{MM}{dd}.puz');
   expect(allText(r).some(t => /^For today: https:\/\/x\.com\/\d{8}\.puz$/.test(t))).toBe(true);
 });
 

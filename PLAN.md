@@ -151,7 +151,7 @@ inkcross/
 | 46 | `showRattaDialog` answers true for the right button. At Gate 1 it answered true twice, but not which button was pressed. | ASSUMED | The right button is **Go through them**. If the left one also says true, the review opens when it should not. |
 | 47 | `clearLayerElements` changes the saved file and not the screen, and `reloadFile` shows the file and drops what was not saved. | FIELD, fits GATE 1 | Always save right before a reload, and reload between clearing and the next save. The pretend tablet in the tests behaves this way. A stroke that ends between that save and the reload is lost, and a plugin cannot prevent it. So Check asks for the pen to stay up, and does not touch the page at all if a pen was used since it started. |
 | 48 | The internet needs `plugin.permission.INTERNET` in `PluginConfig.json`, which InkCross first declares in versionCode 4. An update from a build without it is asked about it like a new install. | DOC, second part ASSUMED | Asked for at the first download, and separate from the question about files. |
-| 49 | Nothing in the docs or the SDK says that a text field in a plugin gets a keyboard. | DOC (silent) | Addresses are typed on keys we draw ourselves. |
+| 49 | An ordinary React Native `TextInput` brings up the tablet's own keyboard in a plugin view. Two published plugins use one. SuperFun moves its fields up by the keyboard's height, and by 42% of the screen on an older tablet that reports no height. The official docs do not mention it. | FIELD | Use `TextInput`, and keep what matters in the upper half of the screen. |
 
 ---
 
@@ -368,7 +368,7 @@ Both are behind **Type an address** on the Sites screen, which is this plan's "A
 | Source | Method | Status | Default |
 |---|---|---|---|
 | Files in `Document/Crosswords` or `INBOX` | Folder scan | The foundation. Must always work. | On |
-| Type a `.puz`, `.ipuz` or `.zip` link | Direct fetch | Built, with keys of our own | On |
+| Type a `.puz`, `.ipuz` or `.zip` link | Direct fetch | Built, with the tablet's keyboard | On |
 | Brendan Emmett Quigley, Mon and Thu | `pageLinkSource` on the feed, `https://brendanemmettquigley.com/feed/`, which gives titles and dates | **Built.** Opened by our own code on 27 Dec 2026 with `npm run sources:check`. The site's robots rules allow it. | Off until terms review |
 | The Puzzle Pit, Mondays | `pageLinkSource` on `https://thepuzzlepit.com/feed/`. Each puzzle is a `.puz` in a `.zip`. | **Built.** Opened the same day. The site's robots rules allow it. | Off until terms review |
 | Crosshare daily minis and puzzles by link | Month page `https://crosshare.org/dailyminis/{year}/{month}`, then `https://crosshare.org/api/puz/{id}` | Used by two open-source apps, not tested here. **Crosshare's robots rules refused our automated check, so ask its maintainers first.** | Off until they agree |
