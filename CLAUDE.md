@@ -54,14 +54,14 @@ npx @react-native-community/cli init spike \
 
 ## Where the project is
 
-Phases 0 to 2 are done, and the Gate 1 results are in `docs/gate-1.md`. The owner confirmed the letter reader, which belongs to Phase 4. Phase 3 is built and tested off the tablet only. **Gate 2: stop until the owner has imported a puzzle, written in it, and reopened it with the ink intact.**
+Phases 0 to 2 are done, and the Gate 1 results are in `docs/gate-1.md`. The owner confirmed the letter reader, which belongs to Phase 4. Phase 3 is done: the owner confirmed it on the Nomad, see `docs/gate-2.md`. **Phase 4 is next.**
 
 ## What we know, and how well
 
 This is section 3 of `PLAN.md`. Change it there.
 
 <!-- copy:facts -->
-**SDK** = read in the SDK or template source. **DOC** = official docs. **FIELD** = reported by other plugin authors on real devices. **GATE 1** = measured on the owner's Nomad on 27 December 2026, see `docs/gate-1.md`. **ASSUMED** = must be tested.
+**SDK** = read in the SDK or template source. **DOC** = official docs. **FIELD** = reported by other plugin authors on real devices. **GATE 1** = measured on the owner's Nomad on 27 December 2026, see `docs/gate-1.md`. **GATE 2** = confirmed there the same day with the app itself, see `docs/gate-2.md`. **ASSUMED** = must be tested.
 
 | # | Fact | Basis | What it means |
 |---|---|---|---|
@@ -103,8 +103,10 @@ This is section 3 of `PLAN.md`. Change it there.
 | 36 | JavaScript arithmetic is about 200 times slower on the Nomad than on the build machine. Our letter reader takes 48 ms a letter. | GATE 1 | Run anything heavier in the Kotlin module. |
 | 37 | HTTPS downloads arrive intact by `XMLHttpRequest` (0.45 s) and by the Kotlin module (0.13 s). | GATE 1 | Either works. Use Kotlin, which writes straight to a file. |
 | 38 | A life listener gets `{state}`: 2 is in front, 3 is hidden. The spike looked for `data.state`, which is why it never saw a change. | SDK | Refresh the library when state 2 follows state 3. |
-| 39 | The private folder is `files/plugins/<pluginID>` inside the plugin host. Whether it survives an update or an uninstall is not documented. | DOC, ASSUMED lost | Keep a second copy of the library in `Document/Crosswords/Backup`, and read it back. |
+| 39 | The private folder is `files/plugins/<pluginID>` inside the plugin host. It survives a restart of the tablet. Whether it survives an update or an uninstall is not documented. | DOC, GATE 2, rest ASSUMED lost | Keep a second copy of the library in `Document/Crosswords/Backup`, and read it back. |
 | 40 | After an update the tablet may keep the old Kotlin code in memory until it restarts. | ASSUMED | The module carries a number. If it is too low, the app asks for a restart. |
 | 41 | The docs do not say whether `openFile` saves the note that is open. | DOC (silent) | Call `saveCurrentNote` first. |
-| 42 | `createNote` takes a picture from the plugin's private folder, so nothing needs to be left in `Document`. At Gate 1 the pictures were in `Document`. | ASSUMED | The first print compares the page with the picture. If it differs, printing uses `Document/Crosswords/Pages` from then on. |
+| 42 | `createNote` takes a picture from the plugin's private folder, so nothing needs to be left in `Document`. At Gate 1 the pictures were in `Document`. Printing worked at Gate 2, but we did not learn which folder it used. | ASSUMED | The first print compares the page with the picture. If it differs, printing uses `Document/Crosswords/Pages` from then on. |
+| 43 | The tablet's page number covers the bottom of the page. It hid print that ended 30 px from the edge. | GATE 2 | Print nothing in the bottom 100 px of any page. 100 is a guess, copied from the top. |
+| 44 | A library in the plugin view, one note for each puzzle, and reopening that note with its ink all work on the Nomad, also after a restart. | GATE 2 (versionCode 1) | The approach works. |
 <!-- /copy:facts -->

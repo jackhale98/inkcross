@@ -1,5 +1,5 @@
 import {
-  charactersOf, layoutPuzzle, LayoutError, MIN_CLUE, MIN_CLUE_BESIDE, MIN_SQUARE, plainText, tableMeasurer, TOP_BAR, type LayoutStyle, type PageDrawing, type Puzzle, type PuzzleLayout, type TextItem, type WidthTable,
+  BOTTOM_BAR, charactersOf, layoutPuzzle, LayoutError, MIN_CLUE, MIN_CLUE_BESIDE, MIN_SQUARE, plainText, tableMeasurer, TOP_BAR, type LayoutStyle, type PageDrawing, type Puzzle, type PuzzleLayout, type TextItem, type WidthTable,
 } from '../src';
 import { wrap } from '../src/layout/wrap';
 import { open } from './files';
@@ -22,7 +22,8 @@ function problems(p: Puzzle, layout: PuzzleLayout): string[] {
   layout.pages.forEach((page, n) => {
     const boxes = texts(page).map(textBox);
     for (const b of boxes) if (b.t < TOP_BAR) out.push(`page ${n + 1}: "${b.what}" is under the tablet's bar`);
-    for (const b of boxes) if (b.l < 30 || b.t < 0 || b.r > page.width - 30 || b.b > page.height - 10) out.push(`page ${n + 1}: "${b.what}" leaves the page`);
+    for (const b of boxes) if (b.b > page.height - BOTTOM_BAR) out.push(`page ${n + 1}: "${b.what}" is under the tablet's page number`);
+    for (const b of boxes) if (b.l < 30 || b.r > page.width - 30) out.push(`page ${n + 1}: "${b.what}" leaves the page`);
     const inGrid = (b: Rect) => n === 0 && hit(b, gridBox);
     const outside = boxes.filter(b => !inGrid(b));
     outside.forEach((a, i) => outside.slice(i + 1).forEach(b => hit(a, b) && out.push(`page ${n + 1}: "${a.what}" is on top of "${b.what}"`)));
@@ -30,7 +31,7 @@ function problems(p: Puzzle, layout: PuzzleLayout): string[] {
     const expected = n === 0 ? p.cells.flatMap(c => (c.number === undefined ? [] : [String(c.number)])) : [];
     if (numbers.map(b => b.what).join() !== expected.join()) out.push(`page ${n + 1}: the numbers in the grid are wrong`);
   });
-  if (gridBox.r > 1404 - 30 || gridBox.b > 1872 - 30) out.push('the grid leaves the page');
+  if (gridBox.r > 1404 - 30 || gridBox.b > 1872 - BOTTOM_BAR) out.push('the grid leaves the page');
   // Every word of every clue is printed, once, in order.
   const isClue = (t: TextItem) => t.gray === 0 && t.y > TOP_BAR + 40 && !(t.bold && /^\d+$/.test(t.text));
   const printed = layout.pages.flatMap(page => texts(page).filter(isClue)).map(t => t.text).join('').replace(/\s/g, '');
@@ -116,10 +117,12 @@ test('squares are as large as the plan promises', () => {
   expect(wide.warnings).toContain('small-squares');
 });
 
-test('the top of the page can be given back where no bar covers it', () => {
+test('the top and bottom of the page can be given back where nothing covers them', () => {
   const p = open('fifteen.puz').puzzle;
   const high = layoutPuzzle(p, { ...NOMAD, topInset: 30 });
   expect(high.grid.originY).toBe(print(p).grid.originY - TOP_BAR + 30);
+  const lowest = (l: PuzzleLayout) => Math.max(...texts(l.pages[0]!).map(t => t.y));
+  expect(lowest(layoutPuzzle(p, { ...NOMAD, bottomInset: 30 }))).toBeGreaterThan(1872 - BOTTOM_BAR);
 });
 
 test('a grid too large to write in is refused with a reason', () => {
@@ -146,9 +149,14 @@ test('puzzles without clues, titles or authors still print', () => {
   expect(texts(layout.pages[0]!)[0]!.text).toBe('Crossword');
 });
 
-test('long titles and authors are shortened, not overlapped', () => {
-  const p = { ...buildFromRows(['AB', 'CD']), title: 'A very long title '.repeat(20), author: 'Someone with a long name '.repeat(10) };
+test('long titles, authors and copyrights are shortened, not overlapped', () => {
+  const long = { title: 'A very long title '.repeat(20), author: 'Someone with a long name '.repeat(10), copyright: '© 2026 A long list of owners '.repeat(10) };
+  const p = { ...buildFromRows(['AB', 'CD']), ...long };
   expect(problems(p, print(p))).toEqual([]);
+  // All three still get a share of the line.
+  const line = texts(print(p).pages[0]!).map(t => t.text);
+  for (const start of ['A very long', 'By Someone', '© 2026 A']) expect(line.some(t => t.startsWith(start) && t.endsWith('…'))).toBe(true);
+  expect(problems(p, print({ ...p, title: 'Short' }))).toEqual([]);
 });
 
 test('text is broken at spaces, and italics keep their place', () => {

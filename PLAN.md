@@ -99,7 +99,7 @@ inkcross/
 
 ## 3. What we know, and how well
 
-**SDK** = read in the SDK or template source. **DOC** = official docs. **FIELD** = reported by other plugin authors on real devices. **GATE 1** = measured on the owner's Nomad on 27 December 2026, see `docs/gate-1.md`. **ASSUMED** = must be tested.
+**SDK** = read in the SDK or template source. **DOC** = official docs. **FIELD** = reported by other plugin authors on real devices. **GATE 1** = measured on the owner's Nomad on 27 December 2026, see `docs/gate-1.md`. **GATE 2** = confirmed there the same day with the app itself, see `docs/gate-2.md`. **ASSUMED** = must be tested.
 
 | # | Fact | Basis | What it means |
 |---|---|---|---|
@@ -141,10 +141,12 @@ inkcross/
 | 36 | JavaScript arithmetic is about 200 times slower on the Nomad than on the build machine. Our letter reader takes 48 ms a letter. | GATE 1 | Run anything heavier in the Kotlin module. |
 | 37 | HTTPS downloads arrive intact by `XMLHttpRequest` (0.45 s) and by the Kotlin module (0.13 s). | GATE 1 | Either works. Use Kotlin, which writes straight to a file. |
 | 38 | A life listener gets `{state}`: 2 is in front, 3 is hidden. The spike looked for `data.state`, which is why it never saw a change. | SDK | Refresh the library when state 2 follows state 3. |
-| 39 | The private folder is `files/plugins/<pluginID>` inside the plugin host. Whether it survives an update or an uninstall is not documented. | DOC, ASSUMED lost | Keep a second copy of the library in `Document/Crosswords/Backup`, and read it back. |
+| 39 | The private folder is `files/plugins/<pluginID>` inside the plugin host. It survives a restart of the tablet. Whether it survives an update or an uninstall is not documented. | DOC, GATE 2, rest ASSUMED lost | Keep a second copy of the library in `Document/Crosswords/Backup`, and read it back. |
 | 40 | After an update the tablet may keep the old Kotlin code in memory until it restarts. | ASSUMED | The module carries a number. If it is too low, the app asks for a restart. |
 | 41 | The docs do not say whether `openFile` saves the note that is open. | DOC (silent) | Call `saveCurrentNote` first. |
-| 42 | `createNote` takes a picture from the plugin's private folder, so nothing needs to be left in `Document`. At Gate 1 the pictures were in `Document`. | ASSUMED | The first print compares the page with the picture. If it differs, printing uses `Document/Crosswords/Pages` from then on. |
+| 42 | `createNote` takes a picture from the plugin's private folder, so nothing needs to be left in `Document`. At Gate 1 the pictures were in `Document`. Printing worked at Gate 2, but we did not learn which folder it used. | ASSUMED | The first print compares the page with the picture. If it differs, printing uses `Document/Crosswords/Pages` from then on. |
+| 43 | The tablet's page number covers the bottom of the page. It hid print that ended 30 px from the edge. | GATE 2 | Print nothing in the bottom 100 px of any page. 100 is a guess, copied from the top. |
+| 44 | A library in the plugin view, one note for each puzzle, and reopening that note with its ink all work on the Nomad, also after a restart. | GATE 2 (versionCode 1) | The approach works. |
 
 ---
 
@@ -382,8 +384,8 @@ Measured on 27 December 2026 with our own 15×15 sample (80 clues), its clues pa
 
 | Layout for 15×15 | Square size | Clue text | Verdict |
 |---|---|---|---|
-| **Grid and every clue on one page** | **5.3–5.5 mm** | 24–27 px for clues of 23–34 characters on average | **Default, chosen by the owner at Gate 1** |
-| Grid and Across on page 1, Down on page 2 | 5.4 mm | 30–32 px | Used by itself when the clues are too long for one page, from about 36 characters on average |
+| **Grid and every clue on one page** | **5.2–5.5 mm** | 24–27 px for clues of 21–34 characters on average | **Default, chosen by the owner at Gate 1** |
+| Grid and Across on page 1, Down on page 2 | 5.4 mm | 30–32 px | Used by itself when the clues are too long for one page, from about 35 characters on average |
 | Grid alone at full width, clues on other pages | 7.5 mm | 34 px | "Large squares" option |
 
 The owner was fine with the smallest squares on the test page, 62 px or 5.2 mm, and does not want to turn pages back and forth. So every clue on one page comes first, then larger text, then larger squares.
@@ -392,7 +394,7 @@ Minis and grids up to 9×9 fit on one page with squares over 9 mm. A 21×21 Sund
 
 **Algorithm:** try clue text from 36 px down, and take the first size that fits with squares of at least 62 px, in columns beside and below the grid. Try several column widths and keep the one with the largest squares. Do not go below 24 px text beside the grid, 28 px on clue pages, or 60 px squares. If one page is not enough, move Down to a second page, then all the clues.
 
-**The top 100 px of every page stay blank**, because the tablet's own bar covers them (fact 32).
+**The top and bottom 100 px of every page stay blank**, because the tablet's bar and its page number cover them (facts 32 and 43). The copyright line sits beside the title, because a line for it at the foot costs the clues more room.
 
 **The font is Archivo Narrow** (SIL Open Font License). At the same letter height its lines are about 17% shorter than Liberation Sans, which is what makes one page possible.
 
@@ -516,7 +518,7 @@ Then update section 3, write `docs/gate-1.md` with the measurements and decision
 - *Left for Phase 4:* the list shows when a puzzle was started. How much of it is filled in needs the ink, which only Check reads.
 - E-ink interface: no animation, no scrolling lists (use pages), touch targets of at least 9 mm, black on white
 
-**Done when:** the owner can import a `.puz`, see it printed, write in it, and reopen it with ink intact. **Gate 2: stop for the owner to confirm.**
+**Done when:** the owner can import a `.puz`, see it printed, write in it, and reopen it with ink intact. **Gate 2: stop for the owner to confirm.** Confirmed on 27 December 2026, see `docs/gate-2.md`.
 
 ### Phase 4: Check
 

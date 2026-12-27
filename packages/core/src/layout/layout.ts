@@ -18,6 +18,8 @@ export interface LayoutOptions {
   style?: LayoutStyle | 'auto';
   /** Kept blank at the top of every page. Left out, it is room for the tablet's own bar. */
   topInset?: number;
+  /** The same at the bottom, for the tablet's page number. */
+  bottomInset?: number;
 }
 
 export interface PuzzleLayout {
@@ -54,6 +56,11 @@ const MARGIN = 30;
  * from 93 down, so it ends somewhere between. Nothing is printed above this.
  */
 export const TOP_BAR = 100;
+/**
+ * The Nomad lays its page number over the bottom of a note, and it covered print that ended 30 pixels from
+ * the edge (Gate 2). Its height was not measured, so this is the same as the top. Nothing is printed below it.
+ */
+export const BOTTOM_BAR = 100;
 /** The title line. The grid and the clues start under it. */
 const HEADER = 44;
 const GAP = 22;
@@ -92,7 +99,7 @@ export function layoutPuzzle(puzzle: Puzzle, options: LayoutOptions): PuzzleLayo
   const innerWidth = width - 2 * MARGIN;
   const headTop = options.topInset ?? TOP_BAR;
   const top = headTop + HEADER;
-  const bottom = height - MARGIN - (puzzle.copyright ? 30 : 0);
+  const bottom = height - (options.bottomInset ?? BOTTOM_BAR);
   const largest = Math.min(MAX_SQUARE, Math.floor((innerWidth - 4) / puzzle.width), Math.floor((bottom - top - 4) / puzzle.height));
   if (largest < MIN_SQUARE) {
     const mm = ((largest / DPI) * 25.4).toFixed(1);
@@ -111,7 +118,7 @@ export function layoutPuzzle(puzzle: Puzzle, options: LayoutOptions): PuzzleLayo
   const warnings: PuzzleLayout['warnings'] = [];
   const cell = chosen?.cell ?? largest;
   const grid: GridGeometry = { page: 0, originX: MARGIN + 2, originY: top + 2, cell, rows: puzzle.height, cols: puzzle.width };
-  const first: DrawItem[] = [...header(puzzle, width, headTop, measure), ...gridItems(puzzle, grid, measure), ...footer(puzzle, height, width, measure)];
+  const first: DrawItem[] = [...header(puzzle, width, headTop, measure), ...gridItems(puzzle, grid, measure)];
   if (chosen) first.push(...chosen.items);
   const pages: PageDrawing[] = [{ width, height, items: first }];
 
@@ -230,7 +237,7 @@ function cluePages(
         const pages = Array.from({ length: count }, (_, p) => ({
           width,
           height,
-          items: [...header(puzzle, width, headTop, measure), ...footer(puzzle, height, width, measure), ...placed.items.slice(placed.used[p * n]!, placed.used[(p + 1) * n])],
+          items: [...header(puzzle, width, headTop, measure), ...placed.items.slice(placed.used[p * n]!, placed.used[(p + 1) * n])],
         }));
         return { pages, size, cut: flow.cut };
       }
@@ -371,20 +378,27 @@ function shorten(text: string, size: number, max: number, measure: MeasureText, 
   return chars.length ? `${chars.join('').trimEnd()}…` : '';
 }
 
+/** Title, copyright and author on one line. A line for the copyright at the foot would cost the clues more. */
 function header(p: Puzzle, width: number, headTop: number, measure: MeasureText): DrawItem[] {
-  const inner = width - 2 * MARGIN;
-  const by = p.author ? shorten(/^by\b/i.test(p.author) ? p.author : `By ${p.author}`, 26, inner * 0.4, measure) : '';
-  const byWidth = by ? measure(by, 26) : 0;
-  const title = shorten(p.title || 'Crossword', 34, inner - byWidth - (by ? GAP : 0), measure, true);
-  const items: DrawItem[] = [{ kind: 'text', x: MARGIN, y: headTop + 28, size: 34, text: title, gray: BLACK, bold: true }];
-  if (by) items.push({ kind: 'text', x: Math.floor(width - MARGIN - byWidth), y: headTop + 28, size: 26, text: by, gray: BLACK });
-  return items;
-}
-
-function footer(p: Puzzle, height: number, width: number, measure: MeasureText): DrawItem[] {
-  if (!p.copyright) return [];
-  const text = shorten(p.copyright, 20, width - 2 * MARGIN, measure);
-  return [{ kind: 'text', x: MARGIN, y: height - MARGIN - 2, size: 20, text, gray: MID }];
+  const y = headTop + 28;
+  const items: DrawItem[] = [];
+  let right = width - MARGIN;
+  const by = p.author ? shorten(/^by\b/i.test(p.author) ? p.author : `By ${p.author}`, 26, (right - MARGIN) * 0.4, measure) : '';
+  if (by) {
+    const x = Math.floor(right - measure(by, 26));
+    items.push({ kind: 'text', x, y, size: 26, text: by, gray: BLACK });
+    right = x - GAP;
+  }
+  const title = p.title || 'Crossword';
+  // Whatever the title leaves, and a share even if that is nothing.
+  const room = Math.max((right - MARGIN) * 0.3, right - MARGIN - measure(title, 34, { bold: true }) - GAP);
+  const rights = shorten(p.copyright, 20, room, measure);
+  if (rights) {
+    const x = Math.floor(right - measure(rights, 20));
+    items.push({ kind: 'text', x, y, size: 20, text: rights, gray: MID });
+    right = x - GAP;
+  }
+  return [{ kind: 'text', x: MARGIN, y, size: 34, text: shorten(title, 34, right - MARGIN, measure, true), gray: BLACK, bold: true }, ...items];
 }
 
 /** Numbers and circles are mid-grey, so the pen's black stands out. */
