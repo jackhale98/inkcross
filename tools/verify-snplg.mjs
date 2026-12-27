@@ -1,5 +1,5 @@
 // Opens a finished .snplg and refuses it unless everything the tablet needs is inside.
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -24,9 +24,9 @@ try {
   need(config.pluginID === source.pluginID && /^[a-z0-9]{16}$/.test(config.pluginID), 'pluginID changed or malformed');
   need(config.pluginKey === appName, `pluginKey "${config.pluginKey}" must match app.json name "${appName}"`);
   need(/^[1-9]\d*$/.test(config.versionCode), 'versionCode must be a whole number in a string');
-  for (const p of ['FILE:READ', 'FILE:WRITE', 'INTERNET']) {
-    need(config['uses-permissions']?.includes(`plugin.permission.${p}`), `permission ${p} is not declared`);
-  }
+  // The official script drops permissions, and nobody should get one that the source does not ask for.
+  const permissions = (c) => [...(c['uses-permissions'] ?? [])].sort().join(', ');
+  need(permissions(config) === permissions(source) && permissions(source).includes('FILE:WRITE'), `the permissions are "${permissions(config)}" and not "${permissions(source)}"`);
   need(config.iconPath && has(config.iconPath.replace(/^\//, '')), 'the plugin icon is missing');
 
   for (const face of ['regular', 'bold', 'italic', 'bolditalic']) {
@@ -39,6 +39,11 @@ try {
     const js = readFileSync(join(dir, bundle), 'utf8');
     need(js.length > 100_000, 'the JavaScript bundle is suspiciously small');
     need(js.includes(appName) && js.includes('InkCrossNative'), 'the bundle does not contain our code');
+    // The tablet runs Hermes, which refuses some JavaScript that Node accepts, such as the v flag on regular expressions.
+    const system = { linux: 'linux64-bin', darwin: 'osx-bin', win32: 'win64-bin' }[process.platform];
+    const hermes = join(projectRoot, 'node_modules/react-native/sdks/hermesc', system, 'hermesc');
+    const compiled = spawnSync(hermes, ['-w', '-O0', '-emit-binary', '-out', join(dir, 'check.hbc'), join(dir, bundle)], { maxBuffer: 1 << 26 });
+    need(compiled.status === 0, `Hermes cannot read the bundle: ${compiled.error ?? compiled.stderr?.toString().slice(0, 1500)}`);
   }
   need(sdkInstalled === sdkWanted, `sn-plugin-lib ${sdkInstalled} is installed but ${sdkWanted} is pinned`);
 

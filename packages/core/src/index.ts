@@ -15,3 +15,4 @@ export { base64Decode, utf8Encode } from './util/bytes';
 export * from './ink/assign';
 export * from './ink/nearest';
 export * from './game/check';
+export * from './library/library';

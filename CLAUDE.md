@@ -26,11 +26,12 @@ Run these from the repository root.
 |---|---|
 | `npm run setup` | Installs every package from its own lockfile |
 | `npm run check` | Type checks, lint and tests for every package, side by side, plus the check that this file matches the plan |
-| `npm run check:native` | Runs the Kotlin page renderer on real Android drawing code, without a tablet |
-| `npm run build:spike` | Builds `apps/spike/build/outputs/InkCrossSpike.snplg` and inspects what is inside |
-| `npm run bump:spike` | Raises `versionCode`. Do this before every build given to the owner. |
+| `npm run check:native` | Tests the Kotlin module on real Android drawing code, without a tablet |
+| `npm run build:app` | Builds `apps/supernote/build/outputs/InkCross.snplg` and inspects what is inside |
+| `npm run bump:app` | Raises `versionCode`. Do this before every build given to the owner. |
+| `npm run build:spike`, `npm run bump:spike` | The same for the probe plugin in `apps/spike` |
 | `npm run build:try-out` | Builds the browser page in `apps/try-out/build`, for trying the handwriting without a tablet |
-| `npm run fixtures` | Rewrites the test puzzles in `packages/core/test/fixtures`, and the sample inside the spike |
+| `npm run fixtures` | Rewrites the test puzzles in `packages/core/test/fixtures`, and the samples inside the plugins |
 | `npm run sample` | Draws the sample pages into `docs/sample` |
 | `node tools/check-docs.mjs --write` | Copies the rules and facts below from `PLAN.md` |
 
@@ -44,14 +45,16 @@ npx @react-native-community/cli init spike \
 ## Layout
 
 - `packages/core` is plain TypeScript with no dependencies and no React, Node, DOM or SDK imports. Lint enforces that.
-- `apps/spike` is the Gate 1 probe plugin. Its `buildPlugin.sh` is the official script with changes marked `InkCross:`.
+- `packages/host-android` is the Kotlin module both plugins compile. Raise `API` in it, and `NEEDED` in `apps/supernote/src/host/native.ts`, whenever a method changes.
+- `apps/supernote` is the app. Only `src/host` may touch `sn-plugin-lib`. Its README says how the code is arranged.
+- `apps/spike` is the Gate 1 probe plugin, kept for future probes. Both `buildPlugin.sh` files are the official script with changes marked `InkCross:`.
 - `apps/try-out` is a browser page that runs the real core. It says nothing about how the tablet behaves.
-- `.github/workflows/build.yml` checks every push. On `main` it releases the plugin as `spike-<versionCode>`, and skips a number that is already out. So raise the number with `npm run bump:spike` whenever the plugin changes.
+- `.github/workflows/build.yml` checks every push. On `main` it releases the app as `build-<versionCode>`, and skips a number that is already out. So raise the number with `npm run bump:app` whenever the plugin changes.
 - Each package has its own lockfile. Never hoist, because the official build script scans the app's own `node_modules`.
 
 ## Where the project is
 
-Phases 0 to 2 are done, and the Gate 1 results are in `docs/gate-1.md`. **Phase 3 waits for the owner to confirm the letter reader.**
+Phases 0 to 2 are done, and the Gate 1 results are in `docs/gate-1.md`. The owner confirmed the letter reader, which belongs to Phase 4. Phase 3 is built and tested off the tablet only. **Gate 2: stop until the owner has imported a puzzle, written in it, and reopened it with the ink intact.**
 
 ## What we know, and how well
 
@@ -71,7 +74,7 @@ This is section 3 of `PLAN.md`. Change it there.
 | 7 | Listeners inside React components die when the view closes. | FIELD | Register them in `index.js`. |
 | 8 | Reading a page means saving it first, and that clears the user's undo history. | FIELD | Never save during solving. Only on Check. |
 | 9 | Each element added to a note costs about 60–85 ms on a Manta. | FIELD | Print the grid as one background image, not hundreds of lines. |
-| 10 | `createNote` accepts a path to our own PNG of 1404 × 1872 and shows it pixel for pixel, in about 0.1 s. The page keeps it after the file is deleted. | DOC, GATE 1 | This is how the grid gets on the page. |
+| 10 | `createNote` accepts a path to our own PNG of 1404 × 1872 and shows it pixel for pixel, in about 0.1 s. The page keeps it after the file is moved away. | DOC, GATE 1 | This is how the grid gets on the page. |
 | 11 | The SDK has no general file-writing function. | SDK, FIELD | Ship a small Kotlin module. |
 | 12 | Files outside the plugin's private folder need permission. Only `Document`, `EXPORT`, `INBOX`, `MyStyle`, `Note` and `SCREENSHOT` are covered. | DOC | Declare permissions in `PluginConfig.json` under `uses-permissions`. The build script's generated config omits them. |
 | 13 | Plain `http://` requests are refused by the plugin host. | FIELD | HTTPS sources only. |
@@ -80,7 +83,7 @@ This is section 3 of `PLAN.md`. Change it there.
 | 16 | The Nomad page is 1404 × 1872 px at 300 ppi. | GATE 1 | Still ask `getPageSize`. Never hard-code it. |
 | 17 | `insertNotePage` also accepts a path to our own PNG, pixel for pixel, in about 0.12 s. | GATE 1 | Clue pages work the same way as the first page. No fallback needed. |
 | 18 | Recognition language follows the device setting. The API has no language option. | SDK, FIELD | Another reason to own the A–Z recogniser. |
-| 19 | `pluginKey`, the `app.json` name and the `registerComponent` name must be the same. The `package.json` name names the bundle and the package. | SDK | All of them are `InkCrossSpike` in the spike. The package check enforces it. |
+| 19 | `pluginKey`, the `app.json` name and the `registerComponent` name must be the same. The `package.json` name names the bundle and the package. | SDK | All of them are `InkCross` in the app and `InkCrossSpike` in the spike. The package check enforces it. |
 | 20 | Files bundled with `require` land in the plugin folder, and fonts land in its `raw/` subfolder with flattened names. | SDK | Find the font through `getPluginDirPath`, and fall back to a system font with a warning. |
 | 21 | `getElements` reads the saved file, not the screen, and new elements show only after `saveCurrentNote` and `reloadFile`. For 142 strokes: save 0.02 s, list 0.2–0.3 s, read every point 0.4–0.8 s, reload 0.3–0.6 s. | FIELD (Manta, SDK 0.2.3), GATE 1 | Check is: save, read, draw, save, reload. Reading letters is the slow part, not this. |
 | 22 | Rectangles must be whole numbers, geometry pens must be at least 100 wide, and elements must come from `createElement`. | SDK | Round before calling. |
@@ -91,7 +94,7 @@ This is section 3 of `PLAN.md`. Change it there.
 | 27 | The spike builds on JDK 17 with Gradle 8.13, although the docs ask for JDK 19 or later. | SDK (built here, 26 Dec 2026) | Use JDK 17. |
 | 28 | The spike runs from start to finish on the owner's Nomad without closing. | GATE 1 (versionCode 3) | The approach works. |
 | 29 | A plugin has no Android activity: `hasActivity` is false. versionCode 2 called `getExternalDirPath` and closed right after the permission questions. versionCode 3 leaves it out and does not close. | GATE 1 | Fits fact 30, although the crash itself was never caught in a log. |
-| 30 | `getExternalDirPath`, `getFileList`, `getImageList` and the file selector use `getCurrentActivity()` with no check. If there is no activity they throw on the native thread, where no `catch` of ours sees it. | SDK | Do not call them. A test in the spike enforces it. |
+| 30 | `getExternalDirPath`, `getFileList`, `getImageList` and the file selector use `getCurrentActivity()` with no check. If there is no activity they throw on the native thread, where no `catch` of ours sees it. | SDK | Do not call them. Tests in both plugins enforce it. |
 | 31 | An uncaught native exception goes to the tablet's handler for the whole plugin. | SDK (React Native 0.79 source) | Write a line to the private folder before every risky call, so the step can be named and left out next time. |
 | 32 | The tablet's bar covers the top of the page. It hid a title at 44–76 px, and the owner's pen wrote from 93 px down. | GATE 1 | Print nothing in the top 100 px of any page. |
 | 33 | Clearing our mark layer leaves the layer there, and `insertLayer` then fails with error 805. | GATE 1 | Look in `getLayers` first and use the layer that is there. |
@@ -99,4 +102,9 @@ This is section 3 of `PLAN.md`. Change it there.
 | 35 | `recognizeElements` reads five-letter words well (4 of 5) in about 0.5 s. Single letters take about 0.4 s and are unreliable, and rows of unrelated letters are poor. | GATE 1 | Use it only as a second opinion on whole words. |
 | 36 | JavaScript arithmetic is about 200 times slower on the Nomad than on the build machine. Our letter reader takes 48 ms a letter. | GATE 1 | Run anything heavier in the Kotlin module. |
 | 37 | HTTPS downloads arrive intact by `XMLHttpRequest` (0.45 s) and by the Kotlin module (0.13 s). | GATE 1 | Either works. Use Kotlin, which writes straight to a file. |
+| 38 | A life listener gets `{state}`: 2 is in front, 3 is hidden. The spike looked for `data.state`, which is why it never saw a change. | SDK | Refresh the library when state 2 follows state 3. |
+| 39 | The private folder is `files/plugins/<pluginID>` inside the plugin host. Whether it survives an update or an uninstall is not documented. | DOC, ASSUMED lost | Keep a second copy of the library in `Document/Crosswords/Backup`, and read it back. |
+| 40 | After an update the tablet may keep the old Kotlin code in memory until it restarts. | ASSUMED | The module carries a number. If it is too low, the app asks for a restart. |
+| 41 | The docs do not say whether `openFile` saves the note that is open. | DOC (silent) | Call `saveCurrentNote` first. |
+| 42 | `createNote` takes a picture from the plugin's private folder, so nothing needs to be left in `Document`. At Gate 1 the pictures were in `Document`. | ASSUMED | The first print compares the page with the picture. If it differs, printing uses `Document/Crosswords/Pages` from then on. |
 <!-- /copy:facts -->

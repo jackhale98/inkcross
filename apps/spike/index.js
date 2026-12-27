@@ -39,7 +39,7 @@ PluginManager.registerButtonListener({
 
 PluginManager.registerPluginLifeListener({
   onMsg(message) {
-    onViewState(message?.data?.state);
+    onViewState(message?.state);
   },
 });
 

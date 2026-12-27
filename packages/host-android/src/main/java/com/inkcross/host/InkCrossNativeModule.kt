@@ -29,8 +29,9 @@ import kotlin.math.abs
 import org.json.JSONObject
 
 /**
- * What sn-plugin-lib cannot do: write files, draw and measure a page, and wait without a JavaScript
- * timer. Nothing here deletes a file.
+ * What sn-plugin-lib cannot do: read and write files, draw and measure a page, and wait without a
+ * JavaScript timer. Shared by apps/supernote and apps/spike. Nothing here can delete a note, a puzzle or
+ * anything else outside the plugin's private folder.
  */
 class InkCrossNativeModule(private val context: ReactApplicationContext) :
     ReactContextBaseJavaModule(context) {
@@ -40,6 +41,12 @@ class InkCrossNativeModule(private val context: ReactApplicationContext) :
   private val clock = Executors.newSingleThreadScheduledExecutor()
 
   override fun getName() = "InkCrossNative"
+
+  /**
+   * The tablet can keep the old native code in memory after an update. JavaScript compares this number with
+   * the one it was written for. Raise it whenever a method is added or changed.
+   */
+  override fun getConstants(): Map<String, Any> = mapOf("API" to 2)
 
   override fun invalidate() {
     worker.shutdown()
@@ -114,6 +121,35 @@ class InkCrossNativeModule(private val context: ReactApplicationContext) :
       work(promise) {
         File(path).let { if (it.isFile) Base64.encodeToString(it.readBytes(), Base64.NO_WRAP) else null }
       }
+
+  @ReactMethod
+  fun exists(path: String, promise: Promise) = work(promise) { File(path).exists() }
+
+  /** Puzzle files are read through this one, because it looks at the size first. */
+  @ReactMethod
+  fun readFile(path: String, maxBytes: Double, promise: Promise) =
+      work(promise) { Base64.encodeToString(HostFiles.read(File(path), maxBytes.toLong()), Base64.NO_WRAP) }
+
+  @ReactMethod
+  fun listFiles(root: String, depth: Double, endings: ReadableArray, limit: Double, promise: Promise) =
+      work(promise) {
+        val wanted = (0 until endings.size()).mapNotNull { endings.getString(it) }
+        Arguments.createArray().apply {
+          for (f in HostFiles.list(File(root), depth.toInt(), wanted, limit.toInt())) {
+            pushMap(
+                Arguments.createMap().apply {
+                  putString("path", f.path)
+                  putString("name", f.name)
+                  putDouble("size", f.size.toDouble())
+                  putDouble("modified", f.modified.toDouble())
+                })
+          }
+        }
+      }
+
+  @ReactMethod
+  fun clearPrints(dir: String, promise: Promise) =
+      work(promise) { HostFiles.clearPrints(File(dir), context.filesDir) }
 
   @ReactMethod
   fun writeText(path: String, text: String, promise: Promise) =

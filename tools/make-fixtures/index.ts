@@ -110,22 +110,33 @@ files.set('other-barred.ipuz', json(writeIpuz(five, { puzzle: [[{ cell: 1, style
 files.set('other-web-page.puz', Buffer.from('<!DOCTYPE html>\n<html><head><title>Not found</title></head><body>No puzzle today.</body></html>\n'));
 files.set('other-jpz.jpz', Buffer.from('<?xml version="1.0"?>\n<crossword-compiler xmlns="http://crossword.info/xml/crossword-compiler"></crossword-compiler>\n'));
 
-// The test plugin carries one puzzle inside it, and reads it with the real reader.
-const sampleFile = resolve(__dirname, '../../apps/spike/src/samplePuzzle.ts');
-const sample = Buffer.from(
-  `// Written by tools/make-fixtures. The original puzzle "${fifteen.title}", as a .puz file in base64.\nexport const SAMPLE_PUZ =\n${files
-    .get('fifteen.puz')!
+// Both plugins carry puzzles inside them, and read them with the real reader.
+const base64 = (name: string, indent: string) =>
+  files
+    .get(name)!
     .toString('base64')
     .match(/.{1,100}/g)!
-    .map(line => `  '${line}'`)
-    .join(' +\n')};\n`,
-);
+    .map(line => `${indent}'${line}'`)
+    .join(' +\n');
+const bundled: [path: string, text: string][] = [
+  [
+    'apps/spike/src/samplePuzzle.ts',
+    `// Written by tools/make-fixtures. The original puzzle "${fifteen.title}", as a .puz file in base64.\nexport const SAMPLE_PUZ =\n${base64('fifteen.puz', '  ')};\n`,
+  ],
+  [
+    'apps/supernote/src/library/samples.ts',
+    `// Written by tools/make-fixtures. Original InkCross puzzles, as .puz files in base64.\nexport const SAMPLES = [\n${['five.puz', 'nine.puz', 'fifteen.puz']
+      .map(name => `${base64(name, '  ').replace(/\n {2}/g, '\n    ')},`)
+      .join('\n')}\n];\n`,
+  ],
+];
+const root = resolve(__dirname, '../..');
 
 const check = process.argv.includes('--check');
 if (check) {
   const bad = [...files].filter(([name, data]) => !existsSync(join(folder, name)) || !readFileSync(join(folder, name)).equals(data)).map(([name]) => name);
   const extra = existsSync(folder) ? readdirSync(folder).filter(name => !files.has(name)) : [];
-  if (!existsSync(sampleFile) || !readFileSync(sampleFile).equals(sample)) bad.push('samplePuzzle.ts');
+  for (const [path, text] of bundled) if (!existsSync(join(root, path)) || readFileSync(join(root, path), 'utf8') !== text) bad.push(path);
   if (bad.length + extra.length) {
     console.error(`Out of date: ${[...bad, ...extra].join(', ')}. Run "npm run fixtures".`);
     process.exit(1);
@@ -135,6 +146,6 @@ if (check) {
   mkdirSync(folder, { recursive: true });
   for (const name of readdirSync(folder)) if (!files.has(name)) rmSync(join(folder, name));
   for (const [name, data] of files) writeFileSync(join(folder, name), data);
-  writeFileSync(sampleFile, sample);
+  for (const [path, text] of bundled) writeFileSync(join(root, path), text);
   console.log(`wrote ${files.size} fixtures to ${folder}`);
 }

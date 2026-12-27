@@ -1,4 +1,4 @@
-// `npm run build:spike`: builds apps/<name>/build/outputs/*.snplg, or fails loudly.
+// `npm run build:app` and `npm run build:spike`: builds apps/<name>/build/outputs/*.snplg, or fails loudly.
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';

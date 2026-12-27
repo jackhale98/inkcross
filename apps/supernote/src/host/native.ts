@@ -1,0 +1,57 @@
+import {NativeModules} from 'react-native';
+
+export interface FontPaths {
+  regular: string;
+  bold: string;
+  italic: string;
+  boldItalic: string;
+}
+
+export interface FoundFile {
+  path: string;
+  name: string;
+  size: number;
+  /** Milliseconds since 1970. */
+  modified: number;
+}
+
+export interface ImageMatch {
+  sameSize: boolean;
+  fractionOver64?: number;
+}
+
+/** The parts of packages/host-android/src/main/java/com/inkcross/host/InkCrossNativeModule.kt used here. */
+export interface HostNative {
+  API?: number;
+  exists(path: string): Promise<boolean>;
+  /** Null when there is no such file. */
+  readText(path: string): Promise<string | null>;
+  /** Base64. Refuses files larger than `maxBytes`. */
+  readFile(path: string, maxBytes: number): Promise<string>;
+  /** All or nothing: a crash never leaves half a file. Makes the folder if needed. */
+  writeText(path: string, text: string): Promise<number>;
+  appendText(path: string, text: string): Promise<number>;
+  listFiles(root: string, depth: number, endings: string[], limit: number): Promise<FoundFile[]>;
+  /** Only ever deletes page pictures in the plugin's own `print` folder. */
+  clearPrints(dir: string): Promise<number>;
+  renderPng(pageJson: string, fontsJson: string, path: string): Promise<{fontProblems?: string}>;
+  measureText(texts: string[], size: number, bold: boolean, italic: boolean, fontsJson: string): Promise<number[]>;
+  compareImages(pathA: string, pathB: string): Promise<ImageMatch>;
+  deviceInfo(): Promise<Record<string, unknown>>;
+  delay(ms: number): Promise<boolean>;
+}
+
+/** What the Kotlin side must at least offer. See API in InkCrossNativeModule.kt. */
+const NEEDED = 2;
+
+export function nativeModule(): HostNative {
+  const found = NativeModules.InkCrossNative as HostNative | undefined;
+  if (!found) {
+    throw new Error('Part of InkCross did not load. Restart the tablet, then install InkCross again if that does not help.');
+  }
+  if ((found.API ?? 1) < NEEDED) {
+    // The tablet can keep the code of an earlier version in memory after an update.
+    throw new Error('InkCross was updated. Restart the tablet to finish.');
+  }
+  return found;
+}

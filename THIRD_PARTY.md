@@ -4,10 +4,10 @@
 
 | What | Where | Licence |
 |---|---|---|
-| Archivo Narrow, four faces cut from the variable fonts at weights 400 and 700 | `apps/spike/assets/fonts` | SIL Open Font License 1.1, with no reserved name. Text in `apps/spike/assets/fonts/OFL.txt`. © 2019 The Archivo Narrow Project Authors |
+| Archivo Narrow, four faces cut from the variable fonts at weights 400 and 700 | `apps/spike/assets/fonts`, `apps/supernote/assets/fonts` | SIL Open Font License 1.1, with no reserved name. Text in `apps/spike/assets/fonts/OFL.txt`. © 2019 The Archivo Narrow Project Authors |
 | React Native 0.79.2 and React 19.0.0 | npm | MIT, © Meta Platforms, Inc. and affiliates |
 | `sn-plugin-lib` 0.2.5 | npm | MIT |
-| `@supernote-plugin/sn-plugin-template` 1.0.13 | `apps/spike/android`, `apps/spike/buildPlugin.sh` | MIT. Our changes to the script are marked `InkCross:` |
+| `@supernote-plugin/sn-plugin-template` 1.0.13 | `android` and `buildPlugin.sh` in `apps/spike` and `apps/supernote` | MIT. Our changes to the script are marked `InkCross:` |
 
 ## Consulted, nothing copied
 

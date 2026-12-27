@@ -1,9 +1,10 @@
-// Draws the spike's two toolbar icons: `npm run icons` in tools/.
+// Draws the toolbar icons: `npm run icons` in tools/.
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createCanvas } from '@napi-rs/canvas';
 
-const out = join(__dirname, '..', 'apps', 'spike', 'assets');
+const apps = join(__dirname, '..', 'apps');
+const out = join(apps, 'spike', 'assets');
 const size = 96;
 
 function draw(tick: boolean): Buffer {
@@ -42,3 +43,33 @@ function draw(tick: boolean): Buffer {
 
 writeFileSync(join(out, 'icon.png'), draw(false));
 writeFileSync(join(out, 'check.png'), draw(true));
+
+/** The app: a small grid, with a pen lying across the corner. */
+function library(): Buffer {
+  const canvas = createCanvas(size, size);
+  const c = canvas.getContext('2d');
+  c.fillStyle = '#fff';
+  c.fillRect(0, 0, size, size);
+  c.fillStyle = '#000';
+  c.fillRect(6, 6, 84, 84);
+  c.fillStyle = '#fff';
+  for (const [col, row] of [[0, 0], [1, 0], [0, 1], [1, 1], [2, 1], [1, 2], [2, 2]] as const) c.fillRect(11 + col * 26, 11 + row * 26, 22, 22);
+  const pen = (half: number, neck: number, tip: number) => {
+    c.beginPath();
+    c.moveTo(-6, -half);
+    c.lineTo(neck, -half);
+    c.lineTo(tip, 0);
+    c.lineTo(neck, half);
+    c.lineTo(-6, half);
+    c.fill();
+  };
+  c.translate(88, 88);
+  c.rotate((-Math.PI * 3) / 4);
+  pen(14, 40, 62);
+  c.fillStyle = '#000';
+  pen(9, 38, 54);
+  c.fillStyle = '#fff';
+  c.fillRect(33, -9, 3, 18);
+  return canvas.toBuffer('image/png');
+}
+writeFileSync(join(apps, 'supernote', 'assets', 'icon.png'), library());

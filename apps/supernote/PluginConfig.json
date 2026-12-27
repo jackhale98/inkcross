@@ -1,0 +1,15 @@
+{
+  "name": "InkCross",
+  "desc": "Crosswords in your notes. Copy puzzle files to the tablet, and InkCross prints each one into a note where you write with the pen.",
+  "author": "InkCross",
+  "iconPath": "assets/icon.png",
+  "versionName": "0.1.0",
+  "versionCode": "1",
+  "pluginID": "f0yrctt4twp51ri2",
+  "pluginKey": "InkCross",
+  "jsMainPath": "index",
+  "uses-permissions": [
+    "plugin.permission.FILE:READ",
+    "plugin.permission.FILE:WRITE"
+  ]
+}

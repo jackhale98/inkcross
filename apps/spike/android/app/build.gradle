@@ -186,7 +186,7 @@ android {
     buildToolsVersion rootProject.ext.buildToolsVersion
     compileSdk rootProject.ext.compileSdkVersion
 
-    // InkCross: see DrawListRendererTest.kt.
+    // InkCross: see packages/host-android.
     testOptions.unitTests {
         all { test ->
             ["inkcross.pages", "robolectric.dependency.repo.url"].each { name ->
@@ -195,6 +195,12 @@ android {
             test.outputs.upToDateWhen { false }
             test.testLogging { events("failed"); exceptionFormat = "full" }
         }
+    }
+
+    // InkCross: the Kotlin code shared by both plugins.
+    sourceSets {
+        main.java.srcDir "../../../../packages/host-android/src/main/java"
+        test.java.srcDir "../../../../packages/host-android/src/test/java"
     }
 
     namespace "com.inkcross.spike"

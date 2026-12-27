@@ -1,0 +1,48 @@
+import React from 'react';
+import renderer, {act, type ReactTestInstance, type ReactTestRenderer} from 'react-test-renderer';
+
+import {FakeTablet} from './fakeTablet';
+
+/** The real screens on a pretend tablet. Call `jest.resetModules()` through this for a fresh plugin. */
+export async function openApp(tablet: FakeTablet): Promise<ReactTestRenderer> {
+  jest.resetModules();
+  jest.doMock('sn-plugin-lib', () => tablet.sdk);
+  // The renderer and the screens have to share one copy of React.
+  jest.doMock('react', () => React);
+  require('react-native').NativeModules.InkCrossNative = tablet.native;
+  const App = require('../App').default;
+  let r!: ReactTestRenderer;
+  await act(async () => {
+    r = renderer.create(React.createElement(App));
+  });
+  await settle(r);
+  return r;
+}
+
+/** Lets everything that is waiting finish, and gives the list its size, as the tablet would. */
+export async function settle(r: ReactTestRenderer, height = 600): Promise<void> {
+  for (let i = 0; i < 8; i++) {
+    await act(async () => {
+      await new Promise(resolve => setImmediate(resolve));
+    });
+    const list = r.root.findAll(n => typeof n.type === 'string' && n.props.onLayout && n.props.style?.overflow === 'hidden');
+    act(() => list.forEach(n => n.props.onLayout({nativeEvent: {layout: {height}}})));
+  }
+}
+
+const text = (n: ReactTestInstance): string => n.children.map(c => (typeof c === 'string' ? c : text(c))).join('');
+export const allText = (r: ReactTestRenderer) =>
+  r.root.findAll(n => (n.type as unknown) === 'Text').map(text);
+const touchables = (r: ReactTestRenderer) => r.root.findAll(n => typeof n.type !== 'string' && n.props.accessibilityRole === 'button' && !!n.props.onPress);
+export const buttons = (r: ReactTestRenderer) => [...new Set(touchables(r).filter(n => !n.props.disabled).map(text))];
+
+export async function press(r: ReactTestRenderer, label: string | RegExp): Promise<void> {
+  const [found] = touchables(r).filter(n => !n.props.disabled && (typeof label === 'string' ? text(n) === label : label.test(text(n))));
+  if (!found) {
+    throw new Error(`no button ${label}, only ${buttons(r).join(' | ')}`);
+  }
+  await act(async () => {
+    found.props.onPress();
+  });
+  await settle(r);
+}

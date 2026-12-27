@@ -72,6 +72,7 @@ Copy these rules, the commands from Phase 0 and section 3 into `CLAUDE.md` durin
 ```
 inkcross/
   PLAN.md  CLAUDE.md  LICENSE  THIRD_PARTY.md
+  packages/host-android/  small Kotlin module, shared by both plugins: files + page rendering
   packages/core/          Pure TypeScript. No React, Node, DOM or SDK imports.
     src/model.ts
     src/formats/          puz.ts, ipuz.ts, sniff.ts   (jpz later)
@@ -79,12 +80,14 @@ inkcross/
     src/layout/           page layout → draw list
     src/ink/              stroke-to-square assignment, rasteriser, recognisers
     src/game/             check, reveal, completion, stats
+    src/library/          the saved library: entries, note names and codes, migrations
     test/
   apps/supernote/         React Native 0.79.2 plugin
     index.js              buttons and listeners, at module scope
-    src/host/             NoteHost.ts, SupernoteHost.ts, FakeNoteHost.ts
-    src/screens/          Library, Sources, Settings, Diagnostics
-    android/              small Kotlin module: files + page rendering
+    src/host/             NoteHost.ts, SupernoteHost.ts, native.ts, log.ts
+    src/library/          saving, importing, printing, and what each button does
+    src/screens/          Library, and later Sources and Settings
+    __tests__/            fakeTablet.ts stands in for the SDK and the Kotlin module
   apps/spike/             the Gate 1 probe plugin (kept for diagnostics)
   apps/pwa/               Phase 7
   tools/                  fixture writer, model training, stroke replay
@@ -109,7 +112,7 @@ inkcross/
 | 7 | Listeners inside React components die when the view closes. | FIELD | Register them in `index.js`. |
 | 8 | Reading a page means saving it first, and that clears the user's undo history. | FIELD | Never save during solving. Only on Check. |
 | 9 | Each element added to a note costs about 60–85 ms on a Manta. | FIELD | Print the grid as one background image, not hundreds of lines. |
-| 10 | `createNote` accepts a path to our own PNG of 1404 × 1872 and shows it pixel for pixel, in about 0.1 s. The page keeps it after the file is deleted. | DOC, GATE 1 | This is how the grid gets on the page. |
+| 10 | `createNote` accepts a path to our own PNG of 1404 × 1872 and shows it pixel for pixel, in about 0.1 s. The page keeps it after the file is moved away. | DOC, GATE 1 | This is how the grid gets on the page. |
 | 11 | The SDK has no general file-writing function. | SDK, FIELD | Ship a small Kotlin module. |
 | 12 | Files outside the plugin's private folder need permission. Only `Document`, `EXPORT`, `INBOX`, `MyStyle`, `Note` and `SCREENSHOT` are covered. | DOC | Declare permissions in `PluginConfig.json` under `uses-permissions`. The build script's generated config omits them. |
 | 13 | Plain `http://` requests are refused by the plugin host. | FIELD | HTTPS sources only. |
@@ -118,7 +121,7 @@ inkcross/
 | 16 | The Nomad page is 1404 × 1872 px at 300 ppi. | GATE 1 | Still ask `getPageSize`. Never hard-code it. |
 | 17 | `insertNotePage` also accepts a path to our own PNG, pixel for pixel, in about 0.12 s. | GATE 1 | Clue pages work the same way as the first page. No fallback needed. |
 | 18 | Recognition language follows the device setting. The API has no language option. | SDK, FIELD | Another reason to own the A–Z recogniser. |
-| 19 | `pluginKey`, the `app.json` name and the `registerComponent` name must be the same. The `package.json` name names the bundle and the package. | SDK | All of them are `InkCrossSpike` in the spike. The package check enforces it. |
+| 19 | `pluginKey`, the `app.json` name and the `registerComponent` name must be the same. The `package.json` name names the bundle and the package. | SDK | All of them are `InkCross` in the app and `InkCrossSpike` in the spike. The package check enforces it. |
 | 20 | Files bundled with `require` land in the plugin folder, and fonts land in its `raw/` subfolder with flattened names. | SDK | Find the font through `getPluginDirPath`, and fall back to a system font with a warning. |
 | 21 | `getElements` reads the saved file, not the screen, and new elements show only after `saveCurrentNote` and `reloadFile`. For 142 strokes: save 0.02 s, list 0.2–0.3 s, read every point 0.4–0.8 s, reload 0.3–0.6 s. | FIELD (Manta, SDK 0.2.3), GATE 1 | Check is: save, read, draw, save, reload. Reading letters is the slow part, not this. |
 | 22 | Rectangles must be whole numbers, geometry pens must be at least 100 wide, and elements must come from `createElement`. | SDK | Round before calling. |
@@ -129,7 +132,7 @@ inkcross/
 | 27 | The spike builds on JDK 17 with Gradle 8.13, although the docs ask for JDK 19 or later. | SDK (built here, 26 Dec 2026) | Use JDK 17. |
 | 28 | The spike runs from start to finish on the owner's Nomad without closing. | GATE 1 (versionCode 3) | The approach works. |
 | 29 | A plugin has no Android activity: `hasActivity` is false. versionCode 2 called `getExternalDirPath` and closed right after the permission questions. versionCode 3 leaves it out and does not close. | GATE 1 | Fits fact 30, although the crash itself was never caught in a log. |
-| 30 | `getExternalDirPath`, `getFileList`, `getImageList` and the file selector use `getCurrentActivity()` with no check. If there is no activity they throw on the native thread, where no `catch` of ours sees it. | SDK | Do not call them. A test in the spike enforces it. |
+| 30 | `getExternalDirPath`, `getFileList`, `getImageList` and the file selector use `getCurrentActivity()` with no check. If there is no activity they throw on the native thread, where no `catch` of ours sees it. | SDK | Do not call them. Tests in both plugins enforce it. |
 | 31 | An uncaught native exception goes to the tablet's handler for the whole plugin. | SDK (React Native 0.79 source) | Write a line to the private folder before every risky call, so the step can be named and left out next time. |
 | 32 | The tablet's bar covers the top of the page. It hid a title at 44–76 px, and the owner's pen wrote from 93 px down. | GATE 1 | Print nothing in the top 100 px of any page. |
 | 33 | Clearing our mark layer leaves the layer there, and `insertLayer` then fails with error 805. | GATE 1 | Look in `getLayers` first and use the layer that is there. |
@@ -137,6 +140,11 @@ inkcross/
 | 35 | `recognizeElements` reads five-letter words well (4 of 5) in about 0.5 s. Single letters take about 0.4 s and are unreliable, and rows of unrelated letters are poor. | GATE 1 | Use it only as a second opinion on whole words. |
 | 36 | JavaScript arithmetic is about 200 times slower on the Nomad than on the build machine. Our letter reader takes 48 ms a letter. | GATE 1 | Run anything heavier in the Kotlin module. |
 | 37 | HTTPS downloads arrive intact by `XMLHttpRequest` (0.45 s) and by the Kotlin module (0.13 s). | GATE 1 | Either works. Use Kotlin, which writes straight to a file. |
+| 38 | A life listener gets `{state}`: 2 is in front, 3 is hidden. The spike looked for `data.state`, which is why it never saw a change. | SDK | Refresh the library when state 2 follows state 3. |
+| 39 | The private folder is `files/plugins/<pluginID>` inside the plugin host. Whether it survives an update or an uninstall is not documented. | DOC, ASSUMED lost | Keep a second copy of the library in `Document/Crosswords/Backup`, and read it back. |
+| 40 | After an update the tablet may keep the old Kotlin code in memory until it restarts. | ASSUMED | The module carries a number. If it is too low, the app asks for a restart. |
+| 41 | The docs do not say whether `openFile` saves the note that is open. | DOC (silent) | Call `saveCurrentNote` first. |
+| 42 | `createNote` takes a picture from the plugin's private folder, so nothing needs to be left in `Document`. At Gate 1 the pictures were in `Document`. | ASSUMED | The first print compares the page with the picture. If it differs, printing uses `Document/Crosswords/Pages` from then on. |
 
 ---
 
@@ -206,11 +214,11 @@ export interface LetterRecognizer {
 ```ts
 // apps/supernote/src/host/NoteHost.ts
 import type { InkStroke } from '@inkcross/core';
-/** The only door to sn-plugin-lib. Tests use FakeNoteHost. */
+/** The only door to sn-plugin-lib. The rest is in the file. Phase 4 adds the parts about ink and marks. */
 export interface NoteHost {
   currentPage(): Promise<{ path: string; page: number; width: number; height: number }>;
   createNote(path: string, pagePngs: string[]): Promise<void>;
-  openNote(path: string, page: number): Promise<void>;
+  openNote(path: string, page: number, justMade: boolean): Promise<void>;
   /** Saves the note first, which clears the user's undo history. Only on Check. */
   readInk(path: string, page: number): Promise<InkStroke[]>;
   nativeRecognize(strokeIds: string[]): Promise<string>;
@@ -417,7 +425,7 @@ Build in this order and measure each on the owner's own writing:
 
 **Gate 1 (27 December 2026, the owner's own 75 letters):** the matcher taught only from the owner's letters read 79% and was confidently wrong 3 times. With starter letters added it read 91%, and was confidently wrong once. A first small network trained on the public UJI pen strokes read 93% without ever seeing the owner's writing, and 96% together with two of the owner's samples per letter. The table, and how far to trust it, is in `docs/gate-1.md`.
 
-**Proposed, waiting for the owner's yes:** go on with steps 2 and 3, trained on UJI Pen Characters (CC BY 4.0, credit needed) rather than EMNIST, because it holds pen strokes like ours and not pictures. Run the network in the Kotlin module on the tablet, and in TypeScript in the PWA. Keep step 4 for whole words only.
+**Confirmed by the owner on 27 December 2026:** go on with steps 2 and 3, trained on UJI Pen Characters (CC BY 4.0, credit needed) rather than EMNIST, because it holds pen strokes like ours and not pictures. Run the network in the Kotlin module on the tablet, and in TypeScript in the PWA. Keep step 4 for whole words only.
 
 **Honest checking (hard rule):** never pass the solution to the recogniser, and never use it to break ties. That would mark wrong answers right. When unsure, show a small "?" and let the user confirm the letter in the plugin view. Confirmed letters become calibration samples.
 
@@ -504,6 +512,8 @@ Then update section 3, write `docs/gate-1.md` with the measurements and decision
 - Library screen: import, list with title, author, size and progress. Tap to create or reopen the note.
 - Notes go in `Note/Crosswords/`, named like `2026-12-26 Universal [xw-7f3a2c].note`. The bracketed code links the note to its puzzle if the user moves or renames it.
 - App data goes in the plugin's private folder, with a schema version and a tested migration path. Back up to `Document/Crosswords/Backup` on request.
+- *Added while building:* the backup also updates by itself after an import or a print, and is read back when the library is new or damaged, because fact 39 is open.
+- *Left for Phase 4:* the list shows when a puzzle was started. How much of it is filled in needs the ink, which only Check reads.
 - E-ink interface: no animation, no scrolling lists (use pages), touch targets of at least 9 mm, black on white
 
 **Done when:** the owner can import a `.puz`, see it printed, write in it, and reopen it with ink intact. **Gate 2: stop for the owner to confirm.**

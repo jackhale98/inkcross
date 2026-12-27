@@ -2,14 +2,14 @@
 
 Measured on 27 December 2026 with the spike plugin, versionCode 3, on firmware Chauvet.E103.2612031001.2605 (Android API 30). The raw file holds the owner's handwriting, so it is not in this repository.
 
-**Outcome:** printing, writing, reading strokes, marking and downloading all work. Letter reading is not good enough yet. The letter reader still needs the owner's yes before Phase 3.
+**Outcome:** printing, writing, reading strokes, marking and downloading all work. Letter reading is not good enough yet. The owner confirmed the choice of letter reader the same day, and it gets built in Phase 4.
 
 ## Answers
 
 | Probe | Result |
 |---|---|
 | S1 device | Page 1404 × 1872 px, 300 ppi, device type 4, 192 MB of memory for the plugin. `sn-plugin-lib` 0.2.5 works. |
-| S2 background | `createNote` takes our PNG in 0.08 s. The page matches it pixel for pixel, and keeps it after the file is deleted. The owner says it is sharp. |
+| S2 background | `createNote` takes our PNG in 0.08 s. The page matches it pixel for pixel, and keeps it after the file is moved away. The owner says it is sharp. |
 | S3 extra pages | `insertNotePage` takes our PNG in 0.12 s, also pixel for pixel. Drawing a page takes 0.8–0.9 s. Laying out the 15×15 took 1.1 s. |
 | S4 Check | Runs from the toolbar button. Save 0.02 s, list 142 strokes 0.2–0.3 s, read every point 0.4–0.8 s, reload 0.3–0.6 s. Not settled: whether timers stall with the view closed. |
 | S5 alignment | Strokes are in the squares they were written in. The corner crosses are within a few pixels. No correction needed. |
