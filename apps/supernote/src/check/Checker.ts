@@ -2,6 +2,7 @@ import {
   assignStrokes,
   checkPuzzle,
   entryOfNote,
+  isRemovedNote,
   inkKey,
   isDot,
   LETTER_NET,
@@ -57,6 +58,7 @@ interface Ending {
 }
 
 const NOT_OURS = 'This note has no InkCross puzzle in it. Nothing was changed.';
+const DELETED = 'You deleted this puzzle from InkCross, so it cannot check it. Nothing was changed.';
 const CHANGED = 'You wrote or turned the page while InkCross was checking, so it marked nothing. Tap Check again.';
 const IN_THE_WAY = 'There is writing on the layer called InkCross, which is for its marks. Move that writing to the main layer and tap Check again. Nothing was changed.';
 /** Naming more letters than this makes the message too long for the tablet's box. */
@@ -140,7 +142,7 @@ export class Checker {
     const sheet = at ? app.letters.sheetAt(at.path) : undefined;
     const entry = at && !sheet ? entryOfNote(app.library, at.path) : undefined;
     if (!at || (!sheet && !entry)) {
-      return {message: NOT_OURS};
+      return {message: at && isRemovedNote(app.library, at.path) ? DELETED : NOT_OURS};
     }
     if (!(await app.mayUseFiles())) {
       return {message: 'InkCross may not read this note yet. Open InkCross, tap the puzzle, and choose Always allow. Then tap Check again.'};

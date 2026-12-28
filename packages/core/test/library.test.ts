@@ -1,5 +1,6 @@
 import {
-  addEntry, codeInName, emptyLibrary, entryOf, findEntry, listed, LIBRARY_SCHEMA, migrate, noteCode, noteName, readLibrary, readPuzzle, setNote,
+  addEntry, codeInName, emptyLibrary, entryOf, findEntry, isRemovedNote, listed, LIBRARY_SCHEMA, migrate, noteCode, noteName, readLibrary, readPuzzle,
+  removeEntry, setNote, wasRemoved,
   type Library, type LibraryEntry, type NoteRef,
 } from '../src';
 import { fixtureNames, open } from './files';
@@ -22,6 +23,19 @@ test('a library comes back exactly as it was saved', () => {
 test('adding the same puzzle again keeps its note', () => {
   const library = setNote(of(entry('a')), entry('a').id, note('x'));
   expect(addEntry(library, entry('a', { title: 'other title' }))).toBe(library);
+});
+
+test('a deleted puzzle is remembered, until it is added again', () => {
+  const [a, b] = [entry('a'), entry('b')];
+  const without = removeEntry(of(a, b), a.id);
+  expect([without.entries, without.removed]).toEqual([[b], [a.id]]);
+  expect(removeEntry(without, a.id)).toBe(without);
+  expect([wasRemoved(without, a.id), wasRemoved(without, b.id)]).toEqual([true, false]);
+  expect(['/x/A [xw-a00000].note', '/x/B [xw-b00000].note', '/x/Shopping.note'].map(p => isRemovedNote(without, p))).toEqual([true, false, false]);
+  expect(readLibrary(JSON.stringify(without))).toEqual(without);
+  expect(addEntry(without, a)).toMatchObject({ entries: [b, a], removed: [] });
+  // What is in the list was not deleted, whatever a file says.
+  expect(readLibrary(JSON.stringify({ schema: 1, entries: [a], removed: [a.id, b.id, b.id, '../x', 7] })).removed).toEqual([b.id]);
 });
 
 test('puzzles in progress come first, then the newest', () => {

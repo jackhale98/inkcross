@@ -1,4 +1,4 @@
-import {addEntry, findEntry, LibraryError, patchEntry, readLibrary, readPuzzle, setNote, type Library, type Puzzle} from '@inkcross/core';
+import {addEntry, findEntry, LibraryError, patchEntry, readLibrary, readPuzzle, setNote, wasRemoved, type Library, type Puzzle} from '@inkcross/core';
 
 import {errorText} from '../host/errors';
 import {note} from '../host/log';
@@ -50,10 +50,16 @@ class Folder {
   writePuzzle(puzzle: Puzzle): Promise<number> {
     return nativeModule().writeText(this.puzzleFile(puzzle.id), JSON.stringify(puzzle));
   }
-  /** Ids of the puzzles here, leaving out files too large to be one. */
+  /** Leaves an empty file, because nothing in InkCross can delete one. */
+  async emptyPuzzle(id: string): Promise<void> {
+    if (await nativeModule().exists(this.puzzleFile(id))) {
+      await nativeModule().writeText(this.puzzleFile(id), '');
+    }
+  }
+  /** Ids of the puzzles here, leaving out deleted ones and files too large to be one. */
   async puzzleIds(): Promise<Set<string>> {
     const files = await nativeModule().listFiles(`${this.root}/puzzles`, 0, ['.json'], 100000);
-    return new Set(files.filter(f => f.size <= MAX_PUZZLE).map(f => f.name.slice(0, -'.json'.length)));
+    return new Set(files.filter(f => f.size > 0 && f.size <= MAX_PUZZLE).map(f => f.name.slice(0, -'.json'.length)));
   }
 }
 
@@ -96,7 +102,7 @@ export class Store {
 
   /**
    * Adds whatever the copy holds and the library does not, such as everything after a fresh install.
-   * Nothing is ever removed from a library, so what is missing here was lost here.
+   * A library knows what was deleted from it, so whatever else is missing here was lost here.
    */
   async mergeCopy(library: Library): Promise<{library: Library; back: number}> {
     if (this.copied) {
@@ -115,6 +121,10 @@ export class Store {
     const there = await this.copy.puzzleIds();
     let merged = library;
     let back = 0;
+    const gone = (from?.removed ?? []).filter(id => !findEntry(library, id) && !wasRemoved(library, id));
+    if (gone.length) {
+      merged = {...merged, removed: [...merged.removed, ...gone]};
+    }
     for (const entry of from?.entries ?? []) {
       const here = findEntry(merged, entry.id);
       if (here) {
@@ -126,7 +136,7 @@ export class Store {
         }
         continue;
       }
-      const puzzle = there.has(entry.id) ? await this.copy.readPuzzle(entry.id) : null;
+      const puzzle = !wasRemoved(merged, entry.id) && there.has(entry.id) ? await this.copy.readPuzzle(entry.id) : null;
       if (puzzle) {
         await this.main.writePuzzle(puzzle);
         merged = addEntry(merged, entry);
@@ -138,6 +148,14 @@ export class Store {
     }
     this.copied = there;
     return {library: merged, back};
+  }
+
+  /** Frees the room of a deleted puzzle. The library has to be saved without it first. */
+  async forget(id: string): Promise<void> {
+    await this.main.emptyPuzzle(id);
+    if (this.copied?.delete(id)) {
+      await this.copy.emptyPuzzle(id);
+    }
   }
 
   /** Brings the copy up to date. Only after `mergeCopy`, so that it can never forget a puzzle. */

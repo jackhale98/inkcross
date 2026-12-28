@@ -46,16 +46,18 @@ export function datedUrlSource(o: { info: SourceInfo; urlTemplate: string }): Pu
 /** For a page or a feed that links to its puzzles. */
 export function pageLinkSource(o: {
   info: SourceInfo;
-  pageUrl: string;
+  /** Or how to work it out from the day it is, for a site with a page for each year. */
+  pageUrl: string | ((today: string) => string);
   /** Looks at the path of each link. */
   match?: RegExp;
   /** Only links to the site itself. */
   sameHost?: boolean;
 }): PuzzleSource {
-  const { info, pageUrl, match = /\.i?puz$/i, sameHost = true } = o;
+  const { info, match = /\.i?puz$/i, sameHost = true } = o;
   return {
     info,
-    async list({ http, last }): Promise<Listing> {
+    async list({ to, http, last }): Promise<Listing> {
+      const pageUrl = typeof o.pageUrl === 'string' ? o.pageUrl : o.pageUrl(to);
       const headers: Record<string, string> = {};
       if (last?.etag) headers['If-None-Match'] = last.etag;
       if (last?.lastModified) headers['If-Modified-Since'] = last.lastModified;

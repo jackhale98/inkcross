@@ -80,7 +80,7 @@ test('old native code asks for a restart, and trying again works after it', asyn
   const r = await openApp(tablet);
   expect(allText(r).join(' ')).toMatch(/InkCross was updated\. Restart the tablet/);
   expect(allText(r)).not.toContain('No puzzles yet');
-  tablet.native.API = 5;
+  tablet.native.API = 6;
   await press(r, 'Try again');
   expect(allText(r)).toContain('No puzzles yet');
 });
@@ -119,22 +119,28 @@ test('sites are off until the owner turns one on, and then one tap brings the we
   const item = (n: number, day: string) => `<item><title>CROSSWORD #${n}</title><pubDate>${day}</pubDate><description><![CDATA[<a href="/files/${n}.puz">PUZ</a>]]></description></item>`;
   const days = [0, 1, 2, 3].map(n => new Date(Date.now() - n * 86400000).toUTCString());
   tablet.web.set('https://brendanemmettquigley.com/feed/', `<rss>${days.map((d, n) => item(n, d)).join('')}</rss>`);
-  ['fifteen.puz', 'nine.puz', 'five.puz'].forEach((f, n) => tablet.web.set(`https://brendanemmettquigley.com/files/${n}.puz`, fixture(f)));
+  // The second one is among the samples too.
+  ['twenty-one.puz', 'nine.puz', 'five.puz', 'rebus.puz'].forEach((f, n) => tablet.web.set(`https://brendanemmettquigley.com/files/${n}.puz`, fixture(f)));
   const r = await openApp(tablet);
   await press(r, 'Try three samples');
   await press(r, 'Get today’s puzzles');
   expect(allText(r)).toContain('Turn on at least one site first.');
   expect(tablet.requests).toEqual([]);
-  expect(buttons(r)).toEqual(['Back to your puzzles', 'Close', 'Off', 'Get 3', 'Type an address']);
+  expect(buttons(r)).toEqual(['Back to your puzzles', 'Close', 'Off', 'Next  ›', 'Type an address']);
+  await press(r, 'Next  ›');
+  expect(buttons(r)).toEqual(['Back to your puzzles', 'Close', 'Get 3', '‹  Previous', 'Type an address']);
+  await press(r, '‹  Previous');
   await press(r, 'Off');
   expect(buttons(r)).toContain('On');
   await press(r, 'Get today’s puzzles');
   expect(allText(r)).toContain('There are 4 new puzzles from the last week. Get them all?');
   expect(buttons(r)).toEqual(['Close', 'Get them all', 'Only the newest', 'Not now']);
   await press(r, 'Only the newest');
-  expect(allText(r)).toEqual(expect.arrayContaining(['Got 1 puzzle.', 'First Page']));
+  expect(allText(r)).toEqual(expect.arrayContaining(['Got 1 puzzle.', '4 puzzles']));
   // The feed, the puzzle, and whether there is a new version of InkCross.
   expect(tablet.requests.map(q => q.url.split('/')[2])).toEqual(['brendanemmettquigley.com', 'brendanemmettquigley.com', 'api.github.com']);
+  await press(r, 'Get today’s puzzles');
+  expect(allText(r)).toEqual(expect.arrayContaining(['Got 1 puzzle.', '2 puzzles came that you already had, or had deleted.', '5 puzzles']));
 });
 
 test('an address is typed on the tablet’s keyboard, and a wrong one can be mended', async () => {
@@ -236,9 +242,9 @@ test('puzzles get tags, and the filter finds them', async () => {
   let r = await openApp(tablet);
   await press(r, 'Try three samples');
   await press(r, 'Filter');
-  expect(allText(r).join(' ')).toContain('Tap Tags next to a puzzle');
+  expect(allText(r).join(' ')).toContain('Tap Edit next to a puzzle');
   await press(r, 'Back to your puzzles');
-  await press(r, 'Tags');
+  await press(r, 'Edit');
   const [title] = allText(r).slice(allText(r).indexOf('Close') + 1);
   await press(r, 'Medium');
   await press(r, 'Hard');
@@ -360,6 +366,117 @@ test('new notes go where the owner wants them, and older ones stay', async () =>
   expect(buttons(r)).not.toContain('Move notes');
 });
 
+test('one puzzle can be archived and brought back, or deleted after a question', async () => {
+  const tablet = new FakeTablet();
+  const r = await openApp(tablet);
+  await press(r, 'Try three samples');
+  await press(r, /^First Page/);
+  const [note] = tablet.under(`${STORAGE}/Note/Crosswords`);
+  const edit = async (title: string) => {
+    const {app}: typeof import('../src/app') = require('../src/app');
+    const {browse}: typeof import('@inkcross/core') = require('@inkcross/core');
+    const at = browse(app.library, {}).findIndex(e => e.title === title);
+    await press(r, 'Edit', at);
+    expect(allText(r)).toContain(title);
+  };
+  await edit('Lunch Break');
+  await press(r, 'Archive');
+  expect(titles(r)).toEqual(['Tiny One', 'First Page']);
+  expect(allText(r)).toEqual(expect.arrayContaining(['2 puzzles', 'Archived “Lunch Break”. To see it again, tap Filter and then Archived.']));
+  await press(r, 'Filter');
+  await press(r, 'Archived (1)');
+  await press(r, 'Show 1 puzzle');
+  expect(titles(r)).toEqual(['Lunch Break']);
+  expect(allText(r)).toContain('1 of 1 puzzle:  Archived');
+  await press(r, 'Edit');
+  await press(r, 'Put back');
+  expect(allText(r)).toContain('No puzzle is archived');
+  await press(r, 'Show all');
+  expect(titles(r)).toHaveLength(3);
+
+  await edit('First Page');
+  await press(r, 'Delete');
+  expect(allText(r).join(' ')).toMatch(/Delete “First Page”\?.*cannot be undone.*never deletes a note.*stays/);
+  await press(r, 'Not now');
+  expect(buttons(r)).toContain('Done');
+  await press(r, 'Delete');
+  await press(r, 'Delete');
+  expect(titles(r)).toEqual(['Tiny One', 'Lunch Break']);
+  expect(allText(r)).toEqual(expect.arrayContaining(['Deleted “First Page”.', note!.replace(`${STORAGE}/`, '')]));
+  expect(tablet.notes.has(note!)).toBe(true);
+});
+
+test('the filter archives and deletes many at once, but never the whole list', async () => {
+  const tablet = new FakeTablet();
+  ['nine', 'five', 'fifteen'].forEach(n => tablet.putPuzzle(`${STORAGE}/INBOX/${n}.puz`, new Uint8Array(readFileSync(join(__dirname, '../../../packages/core/test/fixtures', `${n}.puz`)))));
+  const r = await openApp(tablet);
+  await press(r, 'Add my files');
+  await press(r, 'Filter');
+  expect(buttons(r)).not.toEqual(expect.arrayContaining(['Archive']));
+  expect(buttons(r)).not.toEqual(expect.arrayContaining(['Delete']));
+  await press(r, 'Not started');
+  await press(r, 'Archive');
+  expect(allText(r).join(' ')).toMatch(/Archive 3 puzzles\?.*Your filter found them: Not started/);
+  await press(r, 'Not now');
+  expect(buttons(r)).toContain('Show 3 puzzles');
+  await press(r, 'Archive');
+  await press(r, 'Archive');
+  expect(allText(r)).toEqual(expect.arrayContaining(['Every puzzle is archived', 'Archived 3 puzzles. To see them again, tap Filter and then Archived.']));
+  expect(titles(r)).toEqual([]);
+  await press(r, 'Filter');
+  await press(r, 'Archived (3)');
+  await press(r, 'Delete');
+  expect(buttons(r)).toEqual(['Close', 'Delete', 'Not now']);
+  await press(r, 'Delete');
+  expect(allText(r)).toEqual(expect.arrayContaining(['No puzzles yet', 'Deleted 3 puzzles.']));
+
+  // Their files are still there. A changed one is looked at again, and the owner decides.
+  tablet.putPuzzle(`${STORAGE}/INBOX/again.puz`, Buffer.from(tablet.text(`${STORAGE}/INBOX/nine.puz`)!, 'base64'));
+  await press(r, 'Add my files');
+  expect(buttons(r)).toEqual(['Close', 'Add it again', 'Not now']);
+  await press(r, 'Not now');
+  expect(allText(r)).toContain('No puzzles yet');
+  tablet.putPuzzle(`${STORAGE}/INBOX/once more.puz`, Buffer.from(tablet.text(`${STORAGE}/INBOX/nine.puz`)!, 'base64'));
+  await press(r, 'Add my files');
+  await press(r, 'Add it again');
+  expect(titles(r)).toEqual(['Lunch Break']);
+});
+
+test('new notes can go to an SD card', async () => {
+  const tablet = new FakeTablet();
+  const r = await openApp(tablet);
+  await press(r, 'Try three samples');
+  await press(r, /^First Page/);
+  await press(r, 'More');
+  await press(r, 'Change');
+  expect(buttons(r)).not.toContain('This tablet');
+  await press(r, 'Back to the settings');
+  tablet.cards = [{id: '1A2B-3C4D', name: 'My card'}];
+  await press(r, 'Change');
+  await press(r, 'My card');
+  expect(allText(r)).toContain('SD card');
+  await typeText(r, 'Puzzles');
+  await press(r, 'Add');
+  await press(r, 'Use this folder');
+  expect(allText(r)).toEqual(expect.arrayContaining(['New notes go to SD card/Puzzles.', expect.stringMatching(/^1 note stays on the tablet\. You can move it/), 'SD card/Puzzles']));
+  expect(buttons(r)).not.toContain('Move notes');
+  await press(r, 'Back to your puzzles');
+  await press(r, /^Lunch Break/);
+  expect(tablet.opened[1]).toMatch(/^\/storage\/1A2B-3C4D\/Puzzles\/Lunch Break/);
+  tablet.cards = [];
+  await press(r, /^Lunch Break/);
+  expect(allText(r).join(' ')).toContain('on an SD card that is not in the tablet');
+  await press(r, 'Not now');
+  await press(r, 'More');
+  await press(r, 'Change');
+  expect(allText(r)).toContain('This SD card is not in the tablet.');
+  expect(buttons(r)).not.toContain('Use this folder');
+  await press(r, 'This tablet');
+  await press(r, 'Crosswords›');
+  await press(r, 'Use this folder');
+  expect(allText(r)).toEqual(expect.arrayContaining(['New notes go to Note/Crosswords.', expect.stringMatching(/^1 note stays on an SD card/)]));
+});
+
 describe('a new version', () => {
   const newest = 'https://api.github.com/repos/jackhale98/inkcross/releases/latest';
   const build = Number(require('../PluginConfig.json').versionCode);
@@ -445,7 +562,7 @@ test('many tags come in pages, and there is an end to them', async () => {
   await press(r, 'Next  ›');
   expect(shown()).toBe(2);
   await press(r, 'Back to your puzzles');
-  await press(r, 'Tags');
+  await press(r, 'Edit');
   await typeText(r, 'one more');
   expect(buttons(r)).not.toContain('Add');
   expect(allText(r)).toContain('A puzzle can have 6 tags besides its difficulty.');

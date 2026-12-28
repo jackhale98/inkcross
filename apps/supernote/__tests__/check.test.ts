@@ -142,6 +142,17 @@ test('notes that are not ours, and other pages, are left entirely alone', async 
   expect(s.tablet.calls.filter(c => !/Lasso/.test(c))).toEqual([]);
 });
 
+test('the note of a deleted puzzle says so, and is left alone', async () => {
+  const s = await solving();
+  s.fill();
+  const ink = s.tablet.handwriting();
+  await s.app.remove([s.app.library.entries[0]!.id]);
+  s.tablet.calls = [];
+  await s.checker.check();
+  expect(s.tablet.boxes).toEqual(['You deleted this puzzle from InkCross, so it cannot check it. Nothing was changed.']);
+  expect([s.tablet.calls, s.tablet.handwriting()]).toEqual([[], ink]);
+});
+
 test.each([['first', false], ['next', true]])('whatever is written at any moment of the %s check survives', async (_, again) => {
   const ready = async () => {
     const s = await solving();

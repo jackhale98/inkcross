@@ -18,7 +18,8 @@ import type {LetterSheet} from './letters';
 import {note, step, stoppedDuring} from '../host/log';
 import {nativeModule, type FontPaths} from '../host/native';
 import type {NoteHost} from '../host/NoteHost';
-import {notesIn, SHARED_PAGES} from './paths';
+import {isOut} from './cards';
+import {notesIn, SHARED_PAGES, type Place} from './paths';
 
 /** Characters are measured once at this size, and scaled. */
 const MEASURED_AT = 200;
@@ -32,10 +33,10 @@ export class SmallSquares extends Error {
   }
 }
 
-/** A path for a note with this name in this folder. Never the path of a note that is there already. */
-export async function freeNote(folder: string, name: string): Promise<string> {
+/** A path for a note with this name in this place. Never the path of a note that is there already. */
+export async function freeNote(place: Place, name: string): Promise<string> {
   for (let n = 1; ; n++) {
-    const path = `${notesIn(folder)}/${n === 1 ? name : `${name} ${n}`}.note`;
+    const path = `${notesIn(place)}/${n === 1 ? name : `${name} ${n}`}.note`;
     if (!(await nativeModule().exists(path))) {
       return path;
     }
@@ -49,8 +50,8 @@ export class Printer {
   private fonts: FontPaths | null = null;
   private readonly widths = {} as WidthTable;
 
-  /** `folder` is where new notes go, inside Note. */
-  constructor(private readonly host: NoteHost, private readonly dir: string, private readonly folder: () => string) {}
+  /** `place` is where new notes go. */
+  constructor(private readonly host: NoteHost, private readonly dir: string, private readonly place: () => Place) {}
 
   private async measurer(characters: string[]): Promise<LayoutOptions['measure']> {
     const fonts = (this.fonts ??= await findFonts(this.dir));
@@ -86,6 +87,9 @@ export class Printer {
       return;
     }
     const {path, pages} = JSON.parse(text) as {path: string; pages: number};
+    if (await isOut(path)) {
+      return;
+    }
     if ((await native.exists(path)) && (await this.host.pageCount(path)) !== pages) {
       await this.host.setAside(path);
     }
@@ -125,6 +129,9 @@ export class Printer {
   /** Draws the pages, makes a note of them, and returns where it is. */
   private async make(drawings: PageDrawing[], name: string, code: string): Promise<string> {
     const native = nativeModule();
+    if (await isOut(notesIn(this.place()))) {
+      throw new Error('New notes go to an SD card that is not in the tablet. Put it back, or tap More and choose another folder.');
+    }
     // Pictures from the last print. Its note has its own copy by now.
     await native.clearPrints(`${this.dir}/print`).catch(() => 0);
 
@@ -133,7 +140,7 @@ export class Printer {
     let trouble: unknown;
     for (const place of places) {
       // Every try gets its own note and file names, so nothing that went wrong can be mistaken for it.
-      const path = await freeNote(this.folder(), place === places[0] ? name : `InkCross [${code}]`);
+      const path = await freeNote(this.place(), place === places[0] ? name : `InkCross [${code}]`);
       const folder = place === 'private' ? `${this.dir}/print` : SHARED_PAGES;
       // The tablet may remember pictures by name, so ours are new each time. Shared ones would pile up.
       const tag = place === 'private' ? `${code}-${Date.now()}` : code;

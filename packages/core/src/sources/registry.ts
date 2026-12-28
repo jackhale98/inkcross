@@ -1,4 +1,5 @@
 import { pageLinkSource } from './builders';
+import { addDays } from './days';
 import type { PuzzleSource } from './types';
 
 /**
@@ -34,6 +35,18 @@ export const SOURCES: readonly PuzzleSource[] = [
   }),
   pageLinkSource({
     info: {
+      id: 'canuck',
+      name: 'Canuck Crosswords',
+      homepage: 'https://ronammirante.github.io/Canuck_Crosswords/',
+      about: 'A new crossword with Canadian answers on Fridays, by Ron Ammirante.',
+      kind: 'regular',
+      hosting: 'publisher',
+      enabledByDefault: false,
+    },
+    pageUrl: 'https://ronammirante.github.io/Canuck_Crosswords/',
+  }),
+  pageLinkSource({
+    info: {
       id: 'kegler',
       name: 'Kegler’s Kryptics',
       homepage: 'https://kegler.gitlab.io/',
@@ -43,5 +56,18 @@ export const SOURCES: readonly PuzzleSource[] = [
       enabledByDefault: false,
     },
     pageUrl: 'https://kegler.gitlab.io/Block_style/',
+  }),
+  pageLinkSource({
+    info: {
+      id: 'muller',
+      name: 'Muller Monthly Music Meta',
+      homepage: 'https://pmxwords.com/',
+      about: 'This year’s music crosswords by Pete Muller, one a month. Each hides one more answer to find.',
+      kind: 'collection',
+      hosting: 'publisher',
+      enabledByDefault: false,
+    },
+    // There is a page for each year, and a new one starts with the first puzzle in the course of January.
+    pageUrl: today => `https://pmxwords.com/${addDays(today, -31).slice(0, 4)}-puzzles/`,
   }),
 ];

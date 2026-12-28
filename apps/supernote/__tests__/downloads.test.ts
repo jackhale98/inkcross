@@ -65,6 +65,28 @@ test('nothing goes online before the owner asks, and then only where they said',
   expect(tablet.asked).toBe(1);
 });
 
+test('a deleted puzzle stays away, unless the owner types its very address', async () => {
+  const {tablet, app} = await ready({}, 'quigley');
+  tablet.granted = true;
+  await today(app);
+  const {id} = app.library.entries.find(e => e.title === 'Lunch Break')!;
+  await app.remove([id]);
+  expect(await today(app)).toEqual(['No new puzzles today.']);
+  // Even if InkCross no longer knows that it had this one.
+  app.downloads.memory.had = {};
+  expect(await today(app)).toEqual(['2 puzzles came that you already had, or had deleted.']);
+  expect(titles(app)).toEqual(['First Page']);
+  expect(await app.downloads.add(`${QUIGLEY}/files/1.puz`)).toMatchObject({ok: true});
+  expect(titles(app)).toEqual(['First Page', 'Lunch Break']);
+  // An archived one leaves the archive.
+  await app.archive([id], true);
+  app.downloads.memory.had = {};
+  await today(app);
+  expect(app.library.entries.find(e => e.id === id)!.archived).toBe(true);
+  await app.downloads.add(`${QUIGLEY}/files/1.puz`);
+  expect(app.library.entries.find(e => e.id === id)!.archived).toBeUndefined();
+});
+
 test('a puzzle is downloaded once, also after a restart and a new install', async () => {
   const {tablet, app} = await ready({}, 'quigley', 'puzzle-pit');
   tablet.granted = true;

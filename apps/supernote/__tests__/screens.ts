@@ -36,8 +36,11 @@ export const allText = (r: ReactTestRenderer) =>
 const touchables = (r: ReactTestRenderer) => r.root.findAll(n => typeof n.type !== 'string' && n.props.accessibilityRole === 'button' && !!n.props.onPress);
 export const buttons = (r: ReactTestRenderer) => [...new Set(touchables(r).filter(n => !n.props.disabled).map(text))];
 
-export async function press(r: ReactTestRenderer, label: string | RegExp): Promise<void> {
-  const [found] = touchables(r).filter(n => !n.props.disabled && (typeof label === 'string' ? text(n) === label : label.test(text(n))));
+/** `nth` is for buttons with the same words, from the top. */
+export async function press(r: ReactTestRenderer, label: string | RegExp, nth = 0): Promise<void> {
+  const fits = touchables(r).filter(n => !n.props.disabled && (typeof label === 'string' ? text(n) === label : label.test(text(n))));
+  // A button is made of several parts that all look like one.
+  const found = [...new Map(fits.reverse().map(n => [n.props.onPress, n] as const)).values()].reverse()[nth];
   if (!found) {
     throw new Error(`no button ${label}, only ${buttons(r).join(' | ')}`);
   }

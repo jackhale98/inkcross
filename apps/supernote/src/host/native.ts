@@ -15,6 +15,13 @@ export interface FoundFile {
   modified: number;
 }
 
+export interface Card {
+  /** The name of its folder in /storage. */
+  id: string;
+  /** What the tablet calls it. */
+  name: string;
+}
+
 export interface ImageMatch {
   sameSize: boolean;
   fractionOver64?: number;
@@ -43,6 +50,8 @@ export interface HostNative {
   listFiles(root: string, depth: number, endings: string[], limit: number): Promise<FoundFile[]>;
   /** Names of the folders directly in `root`. */
   listFolders(root: string, limit: number): Promise<string[]>;
+  /** What is in the tablet now. Uses no activity, unlike the SDK's own call. */
+  listCards(): Promise<Card[]>;
   /** Only ever deletes page pictures in the plugin's own `print` folder. */
   clearPrints(dir: string): Promise<number>;
   renderPng(pageJson: string, fontsJson: string, path: string): Promise<{fontProblems?: string}>;
@@ -60,7 +69,7 @@ export interface HostNative {
 }
 
 /** What the Kotlin side must at least offer. See API in InkCrossNativeModule.kt. */
-const NEEDED = 5;
+const NEEDED = 6;
 
 export function nativeModule(): HostNative {
   const found = NativeModules.InkCrossNative as HostNative | undefined;

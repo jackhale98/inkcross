@@ -7,8 +7,10 @@ export type TextSize = (typeof TEXT_SIZES)[number];
 export interface Settings {
   /** Of the app's own screens, not of the printed pages. */
   text: TextSize;
-  /** Where new notes go: a folder inside Note, or '' for Note itself. */
+  /** Where new notes go: a folder inside Note, or '' for Note itself. On an SD card, a folder on the card. */
   folder: string;
+  /** The name that Android gives to the SD card, such as "1A2B-3C4D". Left out for the tablet's own storage. */
+  card?: string;
 }
 
 export const defaultSettings = (): Settings => ({ text: 'medium', folder: 'Crosswords' });
@@ -23,6 +25,9 @@ export function soundFolder(folder: string): boolean {
   return folder.length <= 300 && parts.length <= DEEPEST && parts.every(p => p !== '' && !p.startsWith('.') && ![...p].some(ch => ch === '\\' || isHidden(ch)));
 }
 
+/** It becomes part of a path, so nothing else will do. "emulated" and "self" are the tablet itself. */
+export const soundCard = (card: string): boolean => /^[0-9A-Za-z][0-9A-Za-z_-]{0,63}$/.test(card) && card !== 'emulated' && card !== 'self';
+
 /** A folder name as somebody typed it, or '' when nothing of it can be used. */
 export const cleanFolderName = (text: string): string => cleanName(text, 40);
 
@@ -35,10 +40,11 @@ export function readSettings(text: string): Settings | null {
     return null;
   }
   if (typeof data !== 'object' || data === null || Array.isArray(data)) return null;
-  const { text: size, folder } = data as Record<string, unknown>;
+  const { text: size, folder, card } = data as Record<string, unknown>;
   const usual = defaultSettings();
   return {
     text: TEXT_SIZES.find(s => s === size) ?? usual.text,
     folder: typeof folder === 'string' && soundFolder(folder) ? folder : usual.folder,
+    ...(typeof card === 'string' && soundCard(card) ? { card } : {}),
   };
 }

@@ -79,6 +79,8 @@ export class FakeTablet {
   requests: {url: string; headers: Record<string, string>}[] = [];
   /** The plugin is killed after this many files: nothing it does afterwards ever answers. */
   livesFor = Infinity;
+  /** The SD cards that are in the tablet. Whatever is on another one cannot be seen. */
+  cards: {id: string; name: string}[] = [];
   current: string | null = `${STORAGE}/Note/Shopping.note`;
   opened: string[] = [];
   savedNotes: (string | null)[] = [];
@@ -118,8 +120,11 @@ export class FakeTablet {
     return this.files.get(path)?.text;
   }
   under(folder: string) {
-    return [...this.files.keys(), ...this.notes.keys()].filter(p => p.startsWith(`${folder}/`)).sort();
+    return [...this.files.keys(), ...this.notes.keys()].filter(p => p.startsWith(`${folder}/`) && this.isIn(p)).sort();
   }
+  private card = (path: string) => /^\/storage\/(?!emulated)([^/]+)/.exec(path)?.[1];
+  /** False for anything on a card that is not in the tablet. */
+  private isIn = (path: string) => !this.card(path) || this.cards.some(c => c.id === this.card(path));
   /** Somebody writes on the open note. */
   write(strokes: InkStroke[], {layer = 0, penType = 10} = {}) {
     for (const {points} of strokes) {
@@ -167,7 +172,7 @@ export class FakeTablet {
     this.notes.set(to, n);
   }
 
-  private exists = (path: string) => this.files.has(path) || this.notes.has(path) || this.under(path).length > 0;
+  private exists = (path: string) => this.isIn(path) && (this.files.has(path) || this.notes.has(path) || this.under(path).length > 0);
   private writeFile(path: string, text: string) {
     if (path.startsWith(STORAGE) && !this.granted) {
       throw new Error('EACCES');
@@ -180,7 +185,8 @@ export class FakeTablet {
   private noAnswer = (code: string) => Promise.reject(Object.assign(new Error('no answer'), {code}));
 
   native = {
-    API: 5,
+    API: 6,
+    listCards: async () => this.cards,
     download: async (url: string, headers: Record<string, string>, _timeoutMs: number, maxBytes: number) => {
       if (!this.online) {
         return this.noAnswer('SecurityException');
@@ -224,7 +230,7 @@ export class FakeTablet {
       return text.length;
     },
     listFiles: async (root: string, depth: number, endings: string[], limit: number): Promise<FoundFile[]> => {
-      if (root.startsWith(STORAGE) && !this.granted) {
+      if (root.startsWith('/storage') && !this.granted) {
         return [];
       }
       return this.under(root)
@@ -236,7 +242,7 @@ export class FakeTablet {
         });
     },
     listFolders: async (root: string, limit: number): Promise<string[]> => {
-      if (root.startsWith(STORAGE) && !this.granted) {
+      if (root.startsWith('/storage') && !this.granted) {
         return [];
       }
       const inside = this.under(root).map(p => p.slice(root.length + 1).split('/'));
@@ -365,7 +371,8 @@ export class FakeTablet {
       makeDir: async () => true,
       renameToFile: async (from: string, to: string) => {
         this.touched.push(from, to);
-        if (this.how.refuseRename || !this.notes.has(from)) {
+        // Nor can a file be renamed from one storage to another.
+        if (this.how.refuseRename || !this.notes.has(from) || this.card(from) !== this.card(to)) {
           return false;
         }
         // As on Linux: whatever has that name is replaced.
@@ -399,6 +406,9 @@ export class FakeTablet {
           if (shows === null) {
             return no(106, 'template refused');
           }
+          if (!this.isIn(p.notePath)) {
+            return no(107, 'no such folder');
+          }
           this.touched.push(p.notePath);
           this.notes.set(p.notePath, emptyNote([shows]));
           return ok(true);
@@ -414,7 +424,7 @@ export class FakeTablet {
         return ok(true);
       },
       openFile: async (path: string) => {
-        if (this.how.refuseOpen || !this.notes.has(path)) {
+        if (this.how.refuseOpen || !this.notes.has(path) || !this.isIn(path)) {
           return no(1, 'cannot open');
         }
         this.opened.push(path);

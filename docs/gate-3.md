@@ -35,3 +35,13 @@ All of it is in versionCode 5. The owner has not reported on versionCode 5 yet.
 - Whether the puzzles are still there after the update (fact 39), and whether the tablet asks for a restart (fact 40).
 - Whether whole words in a rebus square are read in the owner's own writing.
 - With the version after this one: whether **Add Plugin** takes the package that InkCross downloaded (fact 53).
+
+## New with versionCode 7
+
+The owner asked for more sources, for archiving and deleting puzzles, and whether notes can go on an SD card.
+
+- Whether the folder screen shows the card (fact 56).
+- Whether a puzzle can be printed to the card, opened again and checked there (fact 57).
+- What happens when the card is taken out: InkCross should say so, and find the note again when the card is back.
+- Whether a note moved to the card in the tablet's own file list is found by its code.
+- Whether the tablet has to be restarted after the update, because the Kotlin part changed (fact 40).

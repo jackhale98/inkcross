@@ -1,4 +1,4 @@
-import {isEmptyFilter, localDay, type Filter, type LibraryEntry, type Release} from '@inkcross/core';
+import {browse, isEmptyFilter, localDay, type Filter, type LibraryEntry, type Release} from '@inkcross/core';
 import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {StyleSheet, View} from 'react-native';
 
@@ -8,9 +8,10 @@ import {errorText} from './src/host/errors';
 import {nativeModule} from './src/host/native';
 import type {SourceView, Today} from './src/library/Downloads';
 import type {OpenChoices, OpenResult} from './src/library/LibraryApp';
-import {notesIn, shown} from './src/library/paths';
+import {notesIn, shown, type Place} from './src/library/paths';
 import {Address} from './src/screens/Address';
 import {Calendar} from './src/screens/Calendar';
+import {Edit} from './src/screens/Edit';
 import {describe, FilterScreen} from './src/screens/FilterScreen';
 import {Folder} from './src/screens/Folder';
 import {Library} from './src/screens/Library';
@@ -18,7 +19,6 @@ import {More} from './src/screens/More';
 import {Review} from './src/screens/Review';
 import {Sources} from './src/screens/Sources';
 import {onShown} from './src/screens/shown';
-import {Tags} from './src/screens/Tags';
 import {Button, Gap, Heading, Lines, mm, Scale, SCALES, Words} from './src/screens/ui';
 
 type Screen =
@@ -35,20 +35,21 @@ type Screen =
   /** The library by day. */
   | {at: 'calendar'}
   | {at: 'filter'}
-  /** What the owner calls one puzzle. */
-  | {at: 'tags'; id: string}
+  /** Tags for one puzzle, and putting it away. */
+  | {at: 'edit'; id: string}
   /** Where new notes go. */
   | {at: 'folder'}
-  | {at: 'ask'; title: string; text: string | string[]; yes: string; go: () => void; other?: {label: string; go: () => void}};
+  /** `from` is where "Not now" leads, if not to the library. */
+  | {at: 'ask'; title: string; text: string | string[]; yes: string; go: () => void; other?: {label: string; go: () => void}; from?: Screen};
 
-type Place = 'library' | 'more' | 'sources' | 'address' | 'calendar' | 'filter' | 'folder';
+type Main = 'library' | 'more' | 'sources' | 'address' | 'calendar' | 'filter' | 'folder';
 /** Where the button at the top leads from each of these. */
-const BACK: Partial<Record<Screen['at'], {to: Place; label: string}>> = {
+const BACK: Partial<Record<Screen['at'], {to: Main; label: string}>> = {
   more: {to: 'library', label: 'Back to your puzzles'},
   sources: {to: 'library', label: 'Back to your puzzles'},
   calendar: {to: 'library', label: 'Back to your puzzles'},
   filter: {to: 'library', label: 'Back to your puzzles'},
-  tags: {to: 'library', label: 'Back to your puzzles'},
+  edit: {to: 'library', label: 'Back to your puzzles'},
   address: {to: 'sources', label: 'Back to the sites'},
   folder: {to: 'more', label: 'Back to the settings'},
 };
@@ -133,7 +134,9 @@ export default function App(): React.JSX.Element {
             return {
               at: 'ask',
               title: entry.title,
-              text: 'The note for this puzzle is gone from the Note folder. Print the puzzle again in a new, empty note?',
+              text: result.out
+                ? 'The note for this puzzle is on an SD card that is not in the tablet. Put the card back and open the puzzle again, or print it again in a new, empty note.'
+                : 'The note for this puzzle is gone from the Note folder. Print the puzzle again in a new, empty note?',
               yes: 'Print it again',
               go: () => open(entry, {...choices, again: true}),
             };
@@ -163,10 +166,12 @@ export default function App(): React.JSX.Element {
     };
   };
 
-  const show = (at: Place) => {
+  const year = new Date().getFullYear();
+
+  const show = (at: Main) => {
     setLines([]);
     setScreen({at});
-    if (screen.at === 'tags') {
+    if (screen.at === 'edit') {
       app.backUp();
     }
   };
@@ -185,8 +190,72 @@ export default function App(): React.JSX.Element {
 
   const add = () =>
     run('Looking for puzzle files…', async () => {
-      return arrived(await app.addPuzzles(counting('Adding')));
+      const said = await app.addPuzzles(counting('Adding'));
+      const n = app.deletedFiles.length;
+      if (!n) {
+        return arrived(said);
+      }
+      arrived(said);
+      return {
+        at: 'ask',
+        title: n === 1 ? 'Add a deleted puzzle again?' : 'Add deleted puzzles again?',
+        text: said,
+        yes: n === 1 ? 'Add it again' : `Add all ${n} again`,
+        go: () => {
+          run('Adding them again…', async () => arrived(await app.addDeleted(counting('Adding'))));
+        },
+      };
     });
+
+  /** Work on one puzzle, or on every puzzle that a filter finds. */
+  const puzzles = (entries: LibraryEntry[]) => (entries.length === 1 ? `“${entries[0]!.title}”` : `${entries.length} puzzles`);
+  /** So that nobody puts away more than they meant to. */
+  const whichOnes = (entries: LibraryEntry[]) => (entries.length > 1 ? [`Your filter found them: ${describe(filter, id => app.sourceName(id), year)}`] : []);
+  const archive = (entries: LibraryEntry[], after: (said: string[]) => Screen) => {
+    const back = entries.every(e => e.archived);
+    run(back ? 'Putting them back…' : 'Archiving…', async () => after(await app.archive(entries.map(e => e.id), !back)));
+  };
+  const askToDelete = (entries: LibraryEntry[], after: (said: string[]) => Screen) => {
+    const one = entries.length === 1;
+    const notes = entries.filter(e => e.note).length;
+    setScreen({
+      at: 'ask',
+      title: `Delete ${puzzles(entries)}?`,
+      text: [
+        ...whichOnes(entries),
+        `InkCross forgets ${one ? 'this puzzle' : 'these puzzles'} and how far you got. This cannot be undone.`,
+        ...(notes ? [`InkCross never deletes a note. ${one ? 'The one for this puzzle stays' : notes === 1 ? 'The one that belongs to them stays' : `The ${notes} that belong to them stay`}, with everything you wrote.`] : []),
+        ...(entries.some(e => !e.archived) ? [`Archiving only takes ${one ? 'it' : 'them'} out of the list.`] : []),
+      ],
+      yes: 'Delete',
+      go: () => {
+        run('Deleting…', async () => after(await app.remove(entries.map(e => e.id))));
+      },
+      ...(entries.some(e => !e.archived) ? {other: {label: 'Archive', go: () => archive(entries, after)}} : {}),
+      from: screen,
+    });
+  };
+  const askToArchive = (entries: LibraryEntry[]) => {
+    const one = entries.length === 1;
+    setScreen({
+      at: 'ask',
+      title: `${filter.archived ? 'Put back' : 'Archive'} ${puzzles(entries)}?`,
+      text: [
+        ...whichOnes(entries),
+        filter.archived
+          ? `${one ? 'It goes' : 'They go'} back into the list and the calendar.`
+          : `${one ? 'It leaves' : 'They leave'} the list and the calendar. Notes, tags and progress stay, and you can put ${one ? 'it' : 'them'} back at any time.`,
+      ],
+      yes: filter.archived ? 'Put back' : 'Archive',
+      go: () => archive(entries, arrived),
+      from: screen,
+    });
+  };
+  /** The list stays as it was, only without this puzzle. */
+  const handled = (said: string[]): Screen => {
+    setLines(said);
+    return {at: 'library'};
+  };
 
   /** Work on the list of sites, which is what shows afterwards. */
   const onSites = (text: string, work: () => Promise<string[] | void>) =>
@@ -281,15 +350,20 @@ export default function App(): React.JSX.Element {
     });
   };
 
-  const useFolder = (folder: string) => {
-    app.choose({folder}).then(() => {
+  const useFolder = (place: Place) => {
+    app.choose({folder: place.folder, card: place.card}).then(() => {
       app.backUp();
-      const news = `New notes go to ${shown(notesIn(folder))}.`;
+      const news = `New notes go to ${shown(notesIn(place))}.`;
       if (app.strays) {
         askToMove(news);
         return;
       }
-      setLines([news]);
+      const n = app.apart;
+      setLines(
+        n
+          ? [news, `${n === 1 ? '1 note stays' : `${n} notes stay`} on ${place.card ? 'the tablet' : 'an SD card'}. You can move ${n === 1 ? 'it' : 'them'} in the tablet’s own file list, and InkCross finds ${n === 1 ? 'it' : 'them'} again.`]
+          : [news],
+      );
       setScreen({at: 'more'});
     });
   };
@@ -339,8 +413,7 @@ export default function App(): React.JSX.Element {
   const askUpdate = (release: Release) => setScreen(updateQuestion(release));
 
   const back = BACK[screen.at];
-  const year = new Date().getFullYear();
-  const tagged = screen.at === 'tags' ? app.library.entries.find(e => e.id === screen.id) : undefined;
+  const edited = screen.at === 'edit' ? app.library.entries.find(e => e.id === screen.id) : undefined;
 
   return (
     <Scale.Provider value={SCALES[app.settings.text]}>
@@ -384,7 +457,7 @@ export default function App(): React.JSX.Element {
           page={page}
           onPage={setPage}
           onOpen={open}
-          onTags={e => setScreen({at: 'tags', id: e.id})}
+          onEdit={e => setScreen({at: 'edit', id: e.id})}
           onCalendar={() => show('calendar')}
           onFilter={() => show('filter')}
           onShowAll={() => showPuzzles({})}
@@ -410,7 +483,7 @@ export default function App(): React.JSX.Element {
                 <Gap />
               </>
             )}
-            <Button label="Not now" onPress={() => setScreen({at: 'library'})} />
+            <Button label="Not now" onPress={() => setScreen(screen.from ?? {at: 'library'})} />
           </View>
         </View>
       )}
@@ -443,20 +516,23 @@ export default function App(): React.JSX.Element {
       {screen.at === 'calendar' && <Calendar library={app.library} onDay={day => showPuzzles({day})} />}
 
       {screen.at === 'filter' && (
-        <FilterScreen library={app.library} filter={filter} sourceName={id => app.sourceName(id)} onChange={setFilter} onShow={() => showPuzzles(filter)} />
+        <FilterScreen library={app.library} filter={filter} sourceName={id => app.sourceName(id)} onChange={setFilter} onShow={() => showPuzzles(filter)}
+          onArchive={() => askToArchive(browse(app.library, filter))} onDelete={() => askToDelete(browse(app.library, filter), arrived)} />
       )}
 
-      {tagged && (
-        <Tags
+      {edited && (
+        <Edit
           library={app.library}
-          entry={tagged}
+          entry={edited}
           year={year}
-          onTags={tags => app.setTags(tagged.id, tags).then(() => setScreen({at: 'tags', id: tagged.id}))}
+          onTags={tags => app.setTags(edited.id, tags).then(() => setScreen({at: 'edit', id: edited.id}))}
           onDone={() => show('library')}
+          onArchive={() => archive([edited], handled)}
+          onDelete={() => askToDelete([edited], handled)}
         />
       )}
 
-      {screen.at === 'folder' && <Folder start={app.settings.folder} onList={app.folders} onUse={useFolder} />}
+      {screen.at === 'folder' && <Folder start={app.settings} onCards={app.cards} onList={app.folders} onUse={useFolder} />}
 
       {screen.at === 'more' && (
         <More
@@ -469,7 +545,7 @@ export default function App(): React.JSX.Element {
           onText={text => app.choose({text}).then(() => setScreen({at: 'more'}))}
           strays={app.strays}
           onFolder={() => show('folder')}
-          onMove={() => askToMove(`New notes go to ${shown(notesIn(app.settings.folder))}.`)}
+          onMove={() => askToMove(`New notes go to ${shown(notesIn(app.settings))}.`)}
           onTeach={teach}
           onForget={forget}
           onCopy={tell('Copying your puzzles…', () => app.writeCopy())}

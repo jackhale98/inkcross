@@ -38,7 +38,7 @@ export function More(p: Props) {
           <Choices of={TEXT_SIZES.map(id => ({id, label: LABELS[id]}))} on={id => p.settings.text === id} onPress={p.onText} />
         </View>
       </Item>
-      <Item name="Where new notes go" about={shown(notesIn(p.settings.folder))}>
+      <Item name="Where new notes go" about={shown(notesIn(p.settings))}>
         {p.strays > 0 && (
           <>
             <Button label="Move notes" onPress={p.onMove} />

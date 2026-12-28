@@ -99,6 +99,23 @@ describe('the sources InkCross comes with', () => {
       ["It's Us", 'https://kegler.gitlab.io/Block_style/It%27s_Us.puz'],
     ]);
   });
+
+  test('of a page without dates only the newest puzzle is news, and its player is no puzzle', async () => {
+    const rows = [3, 2, 1].map(n => `<tr><td> <a href="puz-player/?file=../X${n}.puz">Play Puzzle ${n} - 2026-12-0${n}</a></a></td></tr><tr><td> <a href="X${n}.puz" download>puz</a></td></tr>`);
+    const { http } = web({ 'https://ronammirante.github.io/Canuck_Crosswords/': { body: `<html><a href="rss.xml">RSS feed</a>${rows.join('')}</html>` } });
+    const [offer] = await listAll([source('canuck')], { today: '2026-12-27', http, listings: {} }, {});
+    expect(offer!.refs.map(r => r.url)).toEqual(['https://ronammirante.github.io/Canuck_Crosswords/X3.puz']);
+  });
+
+  test('a site with a page for each year is asked for the right one, also in January', async () => {
+    const page = (year: number) => ({ body: `<html><a href="https://pmxwords.com/wp-content/${year}puzzles/Not%20It%20%28open%29.puz">Not It</a> <a href="https://elsewhere.example/x.puz">x</a></html>` });
+    const { http, asked } = web({ 'https://pmxwords.com/2026-puzzles/': page(2026), 'https://pmxwords.com/2027-puzzles/': page(2027) });
+    for (const today of ['2026-12-28', '2027-01-20', '2027-02-02']) {
+      const [offer] = await listAll([source('muller')], { today, http, listings: {} }, {});
+      expect(offer!.refs.map(r => r.title)).toEqual(['Not It (open)']);
+    }
+    expect(asked.map(u => u.slice(21, 25))).toEqual(['2026', '2026', '2027']);
+  });
 });
 
 describe('when something goes wrong', () => {

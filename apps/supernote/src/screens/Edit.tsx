@@ -11,13 +11,15 @@ interface Props {
   year: number;
   onTags: (tags: string[]) => void;
   onDone: () => void;
+  onArchive: () => void;
+  onDelete: () => void;
 }
 
-/** What the owner calls one puzzle. The box is high up, because the tablet's keyboard covers the lower half. */
-export function Tags({library, entry, year, onTags, onDone}: Props) {
+/** What the owner calls one puzzle, and putting it away. The box is high up, because the tablet's keyboard covers the lower half. */
+export function Edit({library, entry, year, onTags, onDone, onArchive, onDelete}: Props) {
   const [text, setText] = useState('');
   const tags = entry.tags ?? [];
-  const known = ownTags(library).map(t => t.tag);
+  const known = ownTags(library.entries).map(t => t.tag);
   const fresh = cleanTag(text);
   const has = (tag: string) => tags.some(t => t.toLowerCase() === tag.toLowerCase());
   const full = tags.filter(t => !LEVELS.includes(t)).length >= MOST_TAGS;
@@ -55,6 +57,10 @@ export function Tags({library, entry, year, onTags, onDone}: Props) {
       {crowded && fresh !== '' && <Lines lines={[`You can have ${MOST_TAGS_IN_ALL} different tags. Take one off every puzzle that has it to make room.`]} />}
       <View style={styles.choices}>
         <Button main label="Done" onPress={onDone} />
+        <Gap />
+        <Button label={entry.archived ? 'Put back' : 'Archive'} onPress={onArchive} />
+        <Gap />
+        <Button label="Delete" onPress={onDelete} />
       </View>
     </View>
   );

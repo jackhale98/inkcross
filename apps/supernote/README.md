@@ -13,17 +13,26 @@ A library of crossword files on the tablet. Each puzzle is printed into a note o
 7. Solve. Tap **Check** whenever you like, on the page with the grid, and keep the pen up until the result appears. A triangle means wrong, and a "?" means InkCross could not read the letter.
 8. In the message that follows, tap **Go through them** to say what you wrote. InkCross learns from every answer.
 9. To check only a few squares, draw a lasso around them and tap **Check these**.
-10. **More** has the text size, the folder for your notes and new versions of InkCross.
+10. **More** has the text size, the folder for your notes, also on an SD card, and new versions of InkCross. **Edit**, beside each puzzle, has its tags, and archives or deletes it.
 
 If something goes wrong, tap **InkCross**, **More**, **Save a report**, and send back `Document/Crosswords/InkCross report.txt`. It has no puzzle titles, note names, handwriting or web addresses you typed in it.
 
 ## Finding a puzzle again
 
 - **Calendar** shows which days have puzzles. Tap a day to see them. Black days have something left to solve.
-- **Tags**, beside each puzzle, is for its difficulty and up to six words of your own.
-- **Filter** shows only the puzzles you have not started, the hard ones, those from one site, or those with a certain tag. **Show all** ends it.
+- **Edit**, beside each puzzle, is for its difficulty and up to six words of your own.
+- **Filter** shows only the puzzles you have not started, the hard ones, those from one site, those with a certain tag, or the archived ones. **Show all** ends it.
 
 InkCross does not guess how hard a puzzle is, because the files do not say.
+
+## Archive and delete
+
+Both are under **Edit**. To do it for many at once, set a **Filter**, for example **Solved**, and tap **Archive** or **Delete** there.
+
+- **Archive** takes a puzzle out of the list and the calendar, and keeps everything else. To see it again, tap **Filter** and then **Archived**. **Put back** returns it to the list.
+- **Delete** makes InkCross forget the puzzle, its tags and how far you got. This cannot be undone. Your note and your puzzle file stay, because InkCross never deletes either. It tells you where the note is, so that you can remove it in the tablet's own file list.
+
+A deleted puzzle does not come back by itself. If its file is still in your folders, **Add my files** asks whether you want it again. Typing its address under **Sites** also brings it back.
 
 ## Squares with more than one letter
 
@@ -32,6 +41,8 @@ Some puzzles have a rebus: a square that holds a whole word. Write the word smal
 ## Where your notes go
 
 New notes go to `Note/Crosswords`. **More → Change** picks another folder in `Note`, or makes a new one. InkCross then offers to move the notes you already have, with everything you wrote. It leaves the note that is open where it is, and never replaces another note. **Move notes** under **More** brings the rest later.
+
+**On an SD card.** With a card in the tablet, **More → Change** also offers the card. Your existing notes stay where they are. To put them on the card, move them in the tablet's own file list. InkCross finds them again by the `xw-…` code. While the card is out, InkCross says so when you tap one of its puzzles, and prints nothing new until the card is back or you choose another folder. Only notes go to the card. The library and its second copy stay on the tablet.
 
 ## New versions
 
@@ -47,7 +58,9 @@ InkCross goes online only when you tap **Get today’s puzzles**, **Get 3**, **T
 |---|---|
 | Brendan Emmett Quigley | New crosswords on Mondays and Thursdays |
 | The Puzzle Pit | A new crossword on Mondays |
+| Canuck Crosswords | A new crossword with Canadian answers on Fridays |
 | Kegler's Kryptics | A collection of cryptic crosswords, three at a time |
+| Muller Monthly Music Meta | This year's monthly music crosswords, three at a time. Each hides one more answer |
 
 **Get today’s puzzles** also brings what you missed in the last week, and asks first if that is more than three. Each puzzle is downloaded once and saved as soon as it arrives. If the Wi-Fi goes, tap again later and the rest comes.
 
@@ -65,7 +78,7 @@ The puzzles belong to the people who made them. They are for your own solving, s
 
 | What | Where |
 |---|---|
-| Your notes | `Note/Crosswords` or the folder you chose, named like `2026-12-26 Universal [xw-7f3a2c].note`. Move or rename them as you like, but keep the `xw-…` code. |
+| Your notes | `Note/Crosswords` or the folder you chose, perhaps on an SD card, named like `2026-12-26 Universal [xw-7f3a2c].note`. Move or rename them as you like, but keep the `xw-…` code. |
 | Puzzle files | `Document/Crosswords` and `INBOX`, with their subfolders, and the top level of `Document` and `EXPORT`. InkCross only reads them. |
 | The library | The plugin's private folder: `library/library.json`, and one file for each puzzle in `library/puzzles`. |
 | Your sites | `library/sources.json` in the same place: what you turned on, the addresses you typed, and which puzzles came already. |

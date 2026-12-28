@@ -59,8 +59,11 @@ type Progress = (done: number, total: number) => void;
 
 /** What this needs from the library and the tablet. */
 export interface Shelf {
-  /** Saves one puzzle. False if it was there already. */
-  keep(puzzle: Puzzle): Promise<boolean>;
+  /**
+   * Saves one puzzle. False if it was there already, or if the owner deleted it. `asked` means that they
+   * want exactly this one, and then it does come back.
+   */
+  keep(puzzle: Puzzle, asked?: boolean): Promise<boolean>;
   backUp(): Promise<void>;
   askToUseInternet(): Promise<boolean>;
   now(): Date;
@@ -75,6 +78,8 @@ const clock = (iso: string) => {
 /** How one round of downloads went. */
 class Round {
   got = new Map<string, number>();
+  /** Puzzles that came, and were in the library already or deleted from it. */
+  known = 0;
   /** Days whose puzzle is not out yet, which is no fault. */
   early = new Set<string>();
   problems = new Map<string, {name: string; error: SourceError}>();
@@ -83,7 +88,8 @@ class Round {
   lines(nothing: string): string[] {
     const n = [...this.got.values()].reduce((a, b) => a + b, 0);
     const problems = [...this.problems.values()];
-    const said = n ? [`Got ${puzzles(n)}.`] : this.early.size ? ['Today’s puzzle is not there yet. Try again later.'] : problems.length ? [] : [nothing];
+    const known = this.known ? [`${puzzles(this.known)} came that you already had, or had deleted.`] : [];
+    const said = n ? [`Got ${puzzles(n)}.`, ...known] : known.length ? known : this.early.size ? ['Today’s puzzle is not there yet. Try again later.'] : problems.length ? [] : [nothing];
     if (problems.length && problems.every(p => p.error.code === 'offline')) {
       return [...said, problems[0]!.error.message];
     }
@@ -202,8 +208,11 @@ export class Downloads {
         return true;
       },
       onImported: async (puzzle, ref) => {
-        await this.keep(puzzle, ref);
-        round.got.set(ref.sourceId, (round.got.get(ref.sourceId) ?? 0) + 1);
+        if (await this.keep(puzzle, ref)) {
+          round.got.set(ref.sourceId, (round.got.get(ref.sourceId) ?? 0) + 1);
+        } else {
+          round.known++;
+        }
       },
       onError: async ({info}, error, ref) => {
         await note(`${info.id}: ${error.code}`);
@@ -221,10 +230,11 @@ export class Downloads {
     };
   }
 
-  private async keep(puzzle: Puzzle, ref: PuzzleRef): Promise<void> {
-    await this.shelf.keep(puzzle);
+  private async keep(puzzle: Puzzle, ref: PuzzleRef, asked = false): Promise<boolean> {
+    const kept = await this.shelf.keep(puzzle, asked);
     (this.memory.had[ref.sourceId] ??= {})[ref.key] = puzzle.id;
     await this.save();
+    return kept;
   }
 
   private listing = (round: Round, sources: PuzzleSource[], hooks: PipelineHooks): Promise<Offer[]> => {
@@ -342,7 +352,7 @@ export class Downloads {
           ...hooks,
           beforeFetch: () => !title,
           onImported: async (puzzle, ref) => {
-            await this.keep(puzzle, ref);
+            await this.keep(puzzle, ref, true);
             title = puzzle.title;
           },
           onError: failed,

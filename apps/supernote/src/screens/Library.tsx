@@ -1,4 +1,4 @@
-import {browse, isEmptyFilter, sortedTags, type Filter, type Library as Puzzles, type LibraryEntry} from '@inkcross/core';
+import {browse, isEmptyFilter, shelf, sortedTags, type Filter, type Library as Puzzles, type LibraryEntry} from '@inkcross/core';
 import React, {useMemo, useState} from 'react';
 import {StyleSheet, TouchableOpacity, View, type LayoutChangeEvent} from 'react-native';
 
@@ -25,10 +25,10 @@ interface RowProps {
   year: number;
   height: number;
   onOpen: (e: LibraryEntry) => void;
-  onTags: (e: LibraryEntry) => void;
+  onEdit: (e: LibraryEntry) => void;
 }
 
-function Row({entry, year, height, onOpen, onTags}: RowProps) {
+function Row({entry, year, height, onOpen, onEdit}: RowProps) {
   return (
     <View style={[styles.row, {height}]}>
       <TouchableOpacity activeOpacity={1} accessibilityRole="button" style={styles.open} onPress={() => onOpen(entry)}>
@@ -43,8 +43,8 @@ function Row({entry, year, height, onOpen, onTags}: RowProps) {
         </View>
         {entry.note && <Words style={styles.started}>{howFar(entry, year)}</Words>}
       </TouchableOpacity>
-      <TouchableOpacity activeOpacity={1} accessibilityRole="button" style={styles.tags} onPress={() => onTags(entry)}>
-        <Words style={styles.tagsLabel}>Tags</Words>
+      <TouchableOpacity activeOpacity={1} accessibilityRole="button" style={styles.edit} onPress={() => onEdit(entry)}>
+        <Words style={styles.editLabel}>Edit</Words>
       </TouchableOpacity>
     </View>
   );
@@ -60,7 +60,7 @@ interface Props {
   page: number;
   onPage: (page: number) => void;
   onOpen: (entry: LibraryEntry) => void;
-  onTags: (entry: LibraryEntry) => void;
+  onEdit: (entry: LibraryEntry) => void;
   onAdd: () => void;
   /** Downloads, or the sources when none is on yet. */
   onToday: () => void;
@@ -83,9 +83,9 @@ export function Library(props: Props) {
   const pages = Math.max(1, Math.ceil(entries.length / perPage));
   const page = Math.min(props.page, pages - 1);
   const measure = (e: LayoutChangeEvent) => setHeight(e.nativeEvent.layout.height);
-  const total = library.entries.length;
+  const total = shelf(library, filter.archived).length;
 
-  if (!total) {
+  if (!library.entries.length) {
     return (
       <View style={styles.empty}>
         <Notice lines={lines} />
@@ -107,7 +107,7 @@ export function Library(props: Props) {
     );
   }
   const all = isEmptyFilter(filter);
-  const count = total === 1 ? '1 puzzle' : `${total} puzzles`;
+  const count = total === 0 ? (filter.archived ? 'No puzzle is archived' : 'Every puzzle is archived') : total === 1 ? '1 puzzle' : `${total} puzzles`;
   return (
     <>
       <View style={styles.actions}>
@@ -131,7 +131,7 @@ export function Library(props: Props) {
       )}
       <View style={styles.browse}>
         <Words style={styles.count} numberOfLines={2}>
-          {all ? count : `${entries.length} of ${count}:  ${filterText}`}
+          {all || !total ? count : `${entries.length} of ${count}:  ${filterText}`}
         </Words>
         {!all && (
           <>
@@ -145,7 +145,7 @@ export function Library(props: Props) {
       </View>
       <View style={styles.list} onLayout={measure}>
         {height > 0 &&
-          entries.slice(page * perPage, (page + 1) * perPage).map(e => <Row key={e.id} entry={e} year={year} height={row} onOpen={props.onOpen} onTags={props.onTags} />)}
+          entries.slice(page * perPage, (page + 1) * perPage).map(e => <Row key={e.id} entry={e} year={year} height={row} onOpen={props.onOpen} onEdit={props.onEdit} />)}
       </View>
       <Pager page={page} pages={pages} onPage={props.onPage} />
     </>
@@ -163,8 +163,8 @@ const styles = StyleSheet.create({
   title: {fontFamily: 'serif', fontSize: mm(4), fontWeight: 'bold', color: '#000'},
   about: {fontSize: mm(2.9), color: '#333', marginTop: mm(0.4)},
   started: {fontSize: mm(2.9), color: '#000', marginLeft: mm(4)},
-  tags: {width: mm(13), marginLeft: mm(2), alignItems: 'flex-end', justifyContent: 'center'},
-  tagsLabel: {fontSize: mm(2.9), color: '#000', textDecorationLine: 'underline'},
+  edit: {width: mm(13), marginLeft: mm(2), alignItems: 'flex-end', justifyContent: 'center'},
+  editLabel: {fontSize: mm(2.9), color: '#000', textDecorationLine: 'underline'},
   teach: {flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1, borderColor: '#000', paddingVertical: mm(3)},
   offer: {flex: 1, marginRight: mm(4)},
   empty: {flex: 1, paddingTop: mm(2)},

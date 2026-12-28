@@ -39,6 +39,8 @@ export interface LibraryEntry {
   confirmed?: Record<string, Confirmed>;
   /** What the owner calls it, such as "Hard". An empty list means that they took every tag off. */
   tags?: string[];
+  /** Out of the way, with everything about it kept. */
+  archived?: true;
 }
 
 export interface Progress {
@@ -68,6 +70,8 @@ export interface Library {
   entries: LibraryEntry[];
   /** By full path. */
   seen: Record<string, SeenFile>;
+  /** Ids of puzzles that the owner deleted, so that nothing brings them back unasked. */
+  removed: string[];
 }
 
 export class LibraryError extends Error {
@@ -80,7 +84,7 @@ export class LibraryError extends Error {
   }
 }
 
-export const emptyLibrary = (): Library => ({ schema: LIBRARY_SCHEMA, entries: [], seen: {} });
+export const emptyLibrary = (): Library => ({ schema: LIBRARY_SCHEMA, entries: [], seen: {}, removed: [] });
 
 export function entryOf(puzzle: Puzzle, addedAt: string): LibraryEntry {
   const date = puzzle.date ?? dateIn(puzzle.title);
@@ -101,8 +105,17 @@ export const findEntry = (library: Library, id: string): LibraryEntry | undefine
 
 /** The same puzzle from another file changes nothing, so its note is never lost. */
 export function addEntry(library: Library, entry: LibraryEntry): Library {
-  return findEntry(library, entry.id) ? library : { ...library, entries: [...library.entries, entry] };
+  if (findEntry(library, entry.id)) return library;
+  return { ...library, entries: [...library.entries, entry], removed: library.removed.filter(id => id !== entry.id) };
 }
+
+/** Takes a puzzle out for good. Its note is not our business here. */
+export function removeEntry(library: Library, id: string): Library {
+  if (!findEntry(library, id)) return library;
+  return { ...library, entries: library.entries.filter(e => e.id !== id), removed: [...library.removed, id] };
+}
+
+export const wasRemoved = (library: Library, id: string): boolean => library.removed.includes(id);
 
 export function patchEntry(library: Library, id: string, patch: Partial<LibraryEntry>): Library {
   return { ...library, entries: library.entries.map(e => (e.id === id ? { ...e, ...patch } : e)) };
@@ -120,6 +133,12 @@ export function entryOfNote(library: Library, path: string): LibraryEntry | unde
   return library.entries.find(e => e.note?.path === path) ?? (code ? library.entries.find(e => noteCode(library, e.id) === code) : undefined);
 }
 
+/** Whether this is the note of a puzzle that the owner deleted. */
+export function isRemovedNote(library: Library, path: string): boolean {
+  const start = codeInName(path.slice(path.lastIndexOf('/') + 1))?.slice(CODE_START.length);
+  return start !== undefined && library.removed.some(id => id.startsWith(start));
+}
+
 /** Puzzles in progress first, the last one opened on top. Then the rest, newest first. */
 export function listed(library: Library): LibraryEntry[] {
   const newest = (e: LibraryEntry) => e.date ?? e.addedAt.slice(0, 10);
@@ -133,13 +152,14 @@ export function listed(library: Library): LibraryEntry[] {
 
 // ---------- Names of notes ----------
 
+const CODE_START = 'xw-';
 const CODE = /xw-([0-9a-f]{6,16})/;
 
 /** The short code in a note's name that ties it to its puzzle, however the note is moved or renamed. */
 export function noteCode(library: Library, id: string): string {
   let length = 6;
   while (length < id.length && library.entries.some(e => e.id !== id && e.id.startsWith(id.slice(0, length)))) length += 2;
-  return `xw-${id.slice(0, length)}`;
+  return `${CODE_START}${id.slice(0, length)}`;
 }
 
 export const codeInName = (name: string): string | undefined => CODE.exec(name)?.[0];
@@ -155,6 +175,7 @@ type Loose = Record<string, unknown>;
 const isObject = (v: unknown): v is Loose => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isText = (v: unknown): v is string => typeof v === 'string';
 const isWhole = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v);
+const isId = (v: unknown): v is string => isText(v) && /^[0-9a-f]{16}$/.test(v);
 const isSide = (v: unknown): v is number => isWhole(v) && v >= 1 && v <= 50;
 
 /** Each step turns one schema into the next. `MIGRATIONS[1]` will turn schema 1 into 2. */
@@ -202,7 +223,7 @@ function readConfirmed(v: unknown): Record<string, Confirmed> | undefined {
 }
 
 function readEntry(v: unknown): LibraryEntry | undefined {
-  if (!isObject(v) || !isText(v.id) || !/^[0-9a-f]{16}$/.test(v.id) || !isSide(v.width) || !isSide(v.height)) return undefined;
+  if (!isObject(v) || !isId(v.id) || !isSide(v.width) || !isSide(v.height)) return undefined;
   const blank = '.'.repeat(v.width * v.height);
   const entry: LibraryEntry = {
     id: v.id,
@@ -224,6 +245,7 @@ function readEntry(v: unknown): LibraryEntry | undefined {
   const confirmed = readConfirmed(v.confirmed);
   if (confirmed) entry.confirmed = confirmed;
   if (Array.isArray(v.tags)) entry.tags = tidyTags(v.tags.filter(isText));
+  if (v.archived === true) entry.archived = true;
   return entry;
 }
 
@@ -248,6 +270,7 @@ export function readLibrary(text: string): Library {
       if (isObject(v) && typeof v.size === 'number' && typeof v.modified === 'number') library.seen[path] = { size: v.size, modified: v.modified };
     }
   }
+  if (Array.isArray(now.removed)) library.removed = [...new Set(now.removed.filter(isId))].filter(id => !findEntry(library, id));
   return library;
 }
 

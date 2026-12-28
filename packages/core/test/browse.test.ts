@@ -1,6 +1,6 @@
 import {
   addEntry, browse, cleanFolderName, cleanTag, dateIn, daysWith, defaultSettings, emptyLibrary, fits, isEmptyFilter, monthNear, monthsWith, MOST_TAGS, ownTags,
-  readLibrary, readRelease, readSettings, sortedTags, soundFolder, stateOf, toggleTag, weekday, weeksOf,
+  readLibrary, readRelease, readSettings, shelf, sortedTags, soundCard, soundFolder, stateOf, toggleTag, weekday, weeksOf,
   type Library, type LibraryEntry,
 } from '../src';
 
@@ -35,7 +35,18 @@ test('a puzzle has one difficulty at most, and as many other tags as fit', () =>
   expect(toggleTag(['puns', 'Hard'], 'Hard')).toEqual(['puns']);
   expect(toggleTag(['Puns'], 'puns')).toEqual([]);
   expect(sortedTags(['puns', 'Hard', 'Asym'])).toEqual(['Hard', 'Asym', 'puns']);
-  expect(ownTags(library)).toEqual([{ tag: 'puns', count: 1 }, { tag: 'themed', count: 2 }]);
+  expect(ownTags(library.entries)).toEqual([{ tag: 'puns', count: 1 }, { tag: 'themed', count: 2 }]);
+});
+
+test('archived puzzles are only found when they are asked for', () => {
+  const some = of(...library.entries.map(e => (e.title === 'a' || e.title === 'b' ? { ...e, archived: true as const } : e)));
+  const names = (f: Parameters<typeof browse>[1]) => browse(some, f).map(e => e.title).sort().join('');
+  expect([names({}), names({ archived: true }), names({ archived: true, state: 'solved' }), names({ tags: ['themed'] })]).toEqual(['cd', 'ab', 'b', 'c']);
+  expect([isEmptyFilter({ archived: true }), shelf(some).length, shelf(some, true).length]).toEqual([false, 2, 2]);
+  expect([...daysWith(some).keys()]).toEqual(['2025-11-30']);
+  expect(ownTags(shelf(some, true))).toEqual([{ tag: 'themed', count: 1 }]);
+  expect(readLibrary(JSON.stringify(some))).toEqual(some);
+  expect(readLibrary(JSON.stringify({ schema: 1, entries: [{ ...entry('a'), archived: 'yes' }] })).entries[0]!.archived).toBeUndefined();
 });
 
 test('typed tags are kept short and on one line', () => {
@@ -105,6 +116,9 @@ test('settings that make no sense become the usual ones', () => {
   expect(readSettings(JSON.stringify({ text: 'large', folder: 'Puzzles/Daily' }))).toEqual({ text: 'large', folder: 'Puzzles/Daily' });
   expect(readSettings(JSON.stringify({ text: 'small', folder: '' }))).toEqual({ text: 'small', folder: '' });
   for (const bad of ['{}', '{"text":"huge","folder":"../Document"}', '{"text":3,"folder":7}']) expect(readSettings(bad)).toEqual(defaultSettings());
+  expect(readSettings(JSON.stringify({ text: 'small', folder: 'Puzzles', card: '1A2B-3C4D' }))).toEqual({ text: 'small', folder: 'Puzzles', card: '1A2B-3C4D' });
+  for (const card of ['', '..', 'emulated', 'self', '1A2B/../emulated', 'a b', '.x', 7]) expect(readSettings(JSON.stringify({ ...defaultSettings(), card }))).toEqual(defaultSettings());
+  expect(['1A2B-3C4D', 'f00d_1'].every(soundCard)).toBe(true);
   for (const bad of ['', 'null', '[]', '7']) expect(readSettings(bad)).toBeNull();
 });
 

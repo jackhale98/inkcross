@@ -10,9 +10,11 @@ import {
   noteCode,
   noteName,
   patchEntry,
+  removeEntry,
   samplesFor,
   setNote,
   SourceError,
+  wasRemoved,
   type LetterSample,
   type Library,
   type LibraryEntry,
@@ -24,12 +26,13 @@ import {
 
 import {errorText} from '../host/errors';
 import {note, openLog, readLog, step, stoppedDuring} from '../host/log';
-import {nativeModule, type FoundFile} from '../host/native';
+import {nativeModule, type Card, type FoundFile} from '../host/native';
 import type {NoteHost} from '../host/NoteHost';
+import {cards, isOut} from './cards';
 import {Downloads, NEEDS_INTERNET} from './Downloads';
 import {importFiles, importMessage, readPuzzleFile} from './importer';
 import {Letters} from './letters';
-import {COPY, isIn, NOTES, notesIn, REPORT, shown} from './paths';
+import {cardOf, COPY, isIn, notesIn, REPORT, rootOf, shown, type Place} from './paths';
 import {Preferences} from './Preferences';
 import {freeNote, Printer, SmallSquares} from './printer';
 import {SAMPLES} from './samples';
@@ -39,7 +42,8 @@ import {Updates} from './Updates';
 export type OpenResult =
   /** The note is open and the plugin's view is closed. */
   | {kind: 'opened'}
-  | {kind: 'lost-note'}
+  /** `out` when its note is on an SD card that is not in the tablet. */
+  | {kind: 'lost-note'; out?: true}
   | {kind: 'small-squares'; squareMm: number}
   | {kind: 'trouble'; lines: string[]};
 
@@ -48,6 +52,9 @@ export interface OpenChoices {
   again?: boolean;
   smallIsFine?: boolean;
 }
+
+/** `n` of something, in words. */
+const some = (n: number, one: string) => (n === 1 ? `1 ${one}` : `${n} ${one}s`);
 
 const NEEDS_FILES = 'InkCross needs to read and write files to do this. Try again, and choose Always allow.';
 
@@ -61,6 +68,8 @@ export class LibraryApp {
   private prefs: Preferences | null = null;
   readonly updates: Updates;
   private dir = '';
+  /** Files with puzzles that the owner deleted, from the last `addPuzzles`. For `addDeleted`. */
+  deletedFiles: string[] = [];
   /** Set by the screen that is showing, to hear of changes it did not ask for. */
   changed: () => void = () => undefined;
 
@@ -84,17 +93,23 @@ export class LibraryApp {
   /** Returns what the owner should know, if anything. */
   start = (): Promise<string[]> => this.inTurn(() => this.startNow());
   addPuzzles = (progress: (done: number, total: number) => void = () => undefined): Promise<string[]> => this.inTurn(() => this.addNow(progress));
+  /** The owner wants the puzzles in `deletedFiles` after all. */
+  addDeleted = (progress: (done: number, total: number) => void = () => undefined): Promise<string[]> => this.inTurn(() => this.addNow(progress, this.deletedFiles));
   addSamples = (): Promise<string[]> => this.inTurn(() => this.addSamplesNow());
   /** Opens the puzzle's note, printing it first if there is none. */
   open = (id: string, choices: OpenChoices = {}): Promise<OpenResult> => this.inTurn(() => this.openNow(id, choices));
   openSheet = (): Promise<OpenResult> => this.inTurn(() => this.openSheetNow());
   forgetLetters = (): Promise<string[]> => this.inTurn(() => this.forgetLettersNow());
   /** After a check, when nobody is waiting. */
-  backUp = (): Promise<void> => this.inTurn(async () => ((await this.mayUseFiles()) ? this.bringBack().then(() => this.copyQuietly()) : undefined));
-  /** One downloaded puzzle. False if it is here already. Only this waits its turn, so a slow site never holds up Check. */
-  keep = (puzzle: Puzzle): Promise<boolean> => this.inTurn(() => this.keepNow(puzzle));
+  backUp = (): Promise<void> => this.inTurn(() => this.backUpNow());
+  /** One downloaded puzzle. False if it is here already, or if the owner deleted it and did not ask for this one. Only this waits its turn, so a slow site never holds up Check. */
+  keep = (puzzle: Puzzle, asked = false): Promise<boolean> => this.inTurn(() => this.keepNow(puzzle, asked));
   /** Difficulties and the owner's own tags for one puzzle. The copy follows with the next `backUp`. */
   setTags = (id: string, tags: string[]): Promise<void> => this.inTurn(() => this.patch(id, {tags: tidyTags(tags)}));
+  /** Out of the list, or back into it. */
+  archive = (ids: string[], archived: boolean): Promise<string[]> => this.inTurn(() => this.archiveNow(ids, archived));
+  /** Takes puzzles out of InkCross for good. Their notes stay where they are. */
+  remove = (ids: string[]): Promise<string[]> => this.inTurn(() => this.removeNow(ids));
   choose = (change: Partial<Settings>): Promise<void> => this.inTurn(async () => this.prefs?.set(change));
   /** Brings the notes made earlier to the folder for new ones. */
   moveNotes = (): Promise<string[]> => this.inTurn(() => this.moveNotesNow());
@@ -118,7 +133,7 @@ export class LibraryApp {
     const prefs = new Preferences(`${this.dir}/library`, COPY);
     await prefs.load();
     this.prefs = prefs;
-    this.printer = new Printer(this.host, this.dir, () => prefs.settings.folder);
+    this.printer = new Printer(this.host, this.dir, () => prefs.settings);
     const hand = new Letters(`${this.dir}/library`, COPY);
     await hand.load();
     this.hand = hand;
@@ -199,9 +214,11 @@ export class LibraryApp {
       await printer.settle().catch(e => note(`an unfinished note is in the way: ${errorText(e)}`));
       if (sheet && !(await nativeModule().exists(sheet.path))) {
         const {code} = sheet;
-        const files = await step('look for the sheet', 30000, () => nativeModule().listFiles(NOTES, 10, ['.note'], 50000));
-        const found = files.find(f => f.name.includes(code));
-        sheet = found && {...sheet, path: found.path};
+        if (await isOut(sheet.path)) {
+          return {kind: 'trouble', lines: ['Your letter sheet is on an SD card that is not in the tablet. Put it back and try again.']};
+        }
+        const path = await this.findNote(name => name.includes(code), true);
+        sheet = path === undefined ? undefined : {...sheet, path};
       }
       if (!sheet) {
         sheet = await printer.printSheet(`abc-${this.now().getTime().toString(36)}`);
@@ -243,10 +260,17 @@ export class LibraryApp {
       await this.downloads.merge();
       const {library, back} = await this.parts().store.mergeCopy(this.library);
       this.library = library;
-      return back ? [`Brought back ${back === 1 ? '1 puzzle' : `${back} puzzles`} from the copy in ${shown(COPY)}.`] : [];
+      return back ? [`Brought back ${some(back, 'puzzle')} from the copy in ${shown(COPY)}.`] : [];
     } catch (e) {
       await note(`bringing back the copy failed: ${errorText(e)}`);
       return [];
+    }
+  }
+
+  private async backUpNow(): Promise<void> {
+    if (await this.mayUseFiles()) {
+      await this.bringBack();
+      await this.copyQuietly();
     }
   }
 
@@ -260,22 +284,28 @@ export class LibraryApp {
       .catch(e => note(`the copy could not be written: ${errorText(e)}`));
   }
 
-  private async addNow(progress: (done: number, total: number) => void): Promise<string[]> {
+  private async addNow(progress: (done: number, total: number) => void, again: string[] = []): Promise<string[]> {
     const {store} = this.parts();
     if (!(await this.host.askToUseFiles())) {
       return [NEEDS_FILES];
     }
     const back = await this.bringBack();
-    const result = await importFiles(this.library, store, this.now, progress);
+    const result = await importFiles(this.library, store, this.now, progress, again);
     this.library = result.library;
+    this.deletedFiles = Object.values(result.deleted);
     if (result.added) {
       await this.copyQuietly();
     }
     return [...back, ...importMessage(result)];
   }
 
-  private async keepNow(puzzle: Puzzle): Promise<boolean> {
-    if (findEntry(this.library, puzzle.id)) {
+  private async keepNow(puzzle: Puzzle, asked: boolean): Promise<boolean> {
+    const here = findEntry(this.library, puzzle.id);
+    if (here?.archived && asked) {
+      await this.patch(puzzle.id, {archived: undefined});
+      return true;
+    }
+    if (here || (!asked && wasRemoved(this.library, puzzle.id))) {
       return false;
     }
     const {store} = this.parts();
@@ -297,10 +327,57 @@ export class LibraryApp {
     return [];
   }
 
-  /** Notes can be moved and renamed. The code in the name still gives them away. */
-  private async findNote(code: string): Promise<string | undefined> {
-    const files = await step('look for the note', 30000, () => nativeModule().listFiles(NOTES, 10, ['.note'], 50000));
-    return files.filter(f => codeInName(f.name) === code).sort((a, b) => b.modified - a.modified)[0]?.path;
+  /** Tells the list how it went, and brings the copy up to date. */
+  private async archiveNow(ids: string[], archived: boolean): Promise<string[]> {
+    const which = this.library.entries.filter(e => ids.includes(e.id));
+    this.library = ids.reduce((library, id) => patchEntry(library, id, {archived: archived || undefined}), this.library);
+    await this.parts().store.save(this.library);
+    await this.backUpNow();
+    const what = which.length === 1 ? `“${which[0]!.title}”` : some(which.length, 'puzzle');
+    return archived
+      ? [`Archived ${what}. To see ${which.length === 1 ? 'it' : 'them'} again, tap Filter and then Archived.`]
+      : [`${what} ${which.length === 1 ? 'is' : 'are'} back in the list.`];
+  }
+
+  private async removeNow(ids: string[]): Promise<string[]> {
+    const {store} = this.parts();
+    const which = this.library.entries.filter(e => ids.includes(e.id));
+    // Before anything else, so that the copy cannot bring one back.
+    this.library = ids.reduce(removeEntry, this.library);
+    await store.save(this.library);
+    await this.backUpNow();
+    for (const {id} of which) {
+      await store.forget(id).catch(e => note(`a deleted puzzle still takes up room: ${errorText(e)}`));
+    }
+    const left: string[] = [];
+    for (const {note: ref} of which) {
+      if (ref && (await nativeModule().exists(ref.path).catch(() => false))) {
+        left.push(ref.path);
+      }
+    }
+    const lines = [which.length === 1 ? `Deleted “${which[0]!.title}”.` : `Deleted ${some(which.length, 'puzzle')}.`];
+    if (left.length === 1) {
+      lines.push('Its note is still there, with everything you wrote. If you do not need it, delete it in the tablet’s own file list:', shown(left[0]!));
+    } else if (left.length) {
+      lines.push(`${left.length} of them have a note, and those are still there. If you do not need them, delete them in the tablet’s own file list.`);
+    }
+    return lines;
+  }
+
+  /**
+   * Notes can be moved and renamed. The code in the name still gives them away. A card can hold thousands of
+   * files, so `cardsToo` is only for a note that was there once.
+   */
+  private async findNote(fits: (name: string) => boolean, cardsToo: boolean): Promise<string | undefined> {
+    const places = [undefined, ...(cardsToo ? (await cards()).map(c => c.id) : [])];
+    for (const card of places) {
+      const files = await step('look for the note', 30000, () => nativeModule().listFiles(rootOf(card), 10, ['.note'], 50000));
+      const [newest] = files.filter(f => fits(f.name)).sort((a, b) => b.modified - a.modified);
+      if (newest) {
+        return newest.path;
+      }
+    }
+    return undefined;
   }
 
   private async openNow(id: string, choices: OpenChoices): Promise<OpenResult> {
@@ -322,11 +399,11 @@ export class LibraryApp {
         ref = entry.note;
       } else {
         const code = (entry.note && codeInName(entry.note.path)) ?? noteCode(this.library, id);
-        const path = await this.findNote(code);
+        const path = await this.findNote(name => codeInName(name) === code, !!entry.note || !!this.settings.card);
         if (path) {
           ref = entry.note ? {...entry.note, path} : {path, printedAt: now, openedAt: now};
         } else if (entry.note && !choices.again) {
-          return {kind: 'lost-note'};
+          return (await isOut(entry.note.path)) ? {kind: 'lost-note', out: true} : {kind: 'lost-note'};
         }
       }
       if (!ref) {
@@ -366,7 +443,7 @@ export class LibraryApp {
       await this.letters.writeCopy();
       await this.downloads.writeCopy();
       await this.prefs!.writeCopy();
-      return [`Copied ${n === 1 ? '1 puzzle' : `${n} puzzles`} to ${shown(COPY)}.`];
+      return [`Copied ${some(n, 'puzzle')} to ${shown(COPY)}.`];
     } catch (e) {
       return ['The copy could not be written.', errorText(e)];
     }
@@ -378,10 +455,14 @@ export class LibraryApp {
     }
     try {
       const device = await nativeModule().deviceInfo();
-      const started = this.library.entries.filter(e => e.note).length;
+      const {entries, removed} = this.library;
+      const started = entries.filter(e => e.note).length;
+      const archived = entries.filter(e => e.archived).length;
+      // How many, and neither their names nor their numbers.
+      const onCards = {inTablet: (await cards()).length, used: !!this.settings.card, notes: entries.filter(e => e.note && cardOf(e.note.path)).length};
       // Which sources are on and how they did. An address of the owner's own stays out.
       const sources = this.downloads.views.map(({id, on, status}) => ({id, on, ok: status?.ok}));
-      const head = {version: this.version, at: this.now().toISOString(), puzzles: this.library.entries.length, started, sources, device};
+      const head = {version: this.version, at: this.now().toISOString(), puzzles: entries.length, started, archived, deleted: removed.length, onCards, sources, device};
       await nativeModule().writeText(REPORT, `${JSON.stringify(head, null, 2)}\n\n${await readLog()}`);
       return ['Saved the report. Send back this file:', shown(REPORT)];
     } catch (e) {
@@ -389,34 +470,49 @@ export class LibraryApp {
     }
   }
 
-  /** The folders in a folder inside Note, or what stopped us from looking. */
-  folders = async (folder: string): Promise<{names: string[]} | {problem: string}> => {
+  /** The SD cards and USB drives that notes can go to. */
+  cards = (): Promise<Card[]> => cards();
+
+  /** The folders in a folder, or what stopped us from looking. */
+  folders = async (place: Place): Promise<{names: string[]} | {problem: string}> => {
     if (!(await this.host.askToUseFiles())) {
       return {problem: NEEDS_FILES};
     }
     try {
-      return {names: await step('look for folders', 10000, () => nativeModule().listFolders(notesIn(folder), 500))};
+      if (await isOut(notesIn(place))) {
+        return {problem: 'This SD card is not in the tablet.'};
+      }
+      return {names: await step('look for folders', 10000, () => nativeModule().listFolders(notesIn(place), 500))};
     } catch (e) {
       return {problem: errorText(e)};
     }
   };
 
-  /** How many of our notes are somewhere else than new ones, as far as we know. */
+  private get notePaths(): string[] {
+    return [...this.library.entries.map(e => e.note?.path), this.letters.sheet?.path].flatMap(p => p ?? []);
+  }
+  /** How many of our notes `moveNotes` could bring to where new ones go, as far as we know. */
   get strays(): number {
-    const paths = [...this.library.entries.map(e => e.note?.path), this.letters.sheet?.path];
-    return paths.filter(p => p && !isIn(p, this.settings.folder)).length;
+    return this.notePaths.filter(p => cardOf(p) === this.settings.card && !isIn(p, this.settings)).length;
+  }
+  /** How many are on the tablet while new ones go to a card, or the other way round. Those stay where they are. */
+  get apart(): number {
+    return this.notePaths.filter(p => cardOf(p) !== this.settings.card).length;
   }
 
   private async moveNotesNow(): Promise<string[]> {
     if (!(await this.host.askToUseFiles())) {
       return [NEEDS_FILES];
     }
-    const {folder} = this.settings;
+    const place = this.settings;
+    if (await isOut(notesIn(place))) {
+      return ['The SD card for your notes is not in the tablet, so InkCross moved nothing.'];
+    }
     let open: string | null;
     let files: FoundFile[];
     try {
       open = await this.host.noteOpenNow();
-      files = await step('look for the notes', 30000, () => nativeModule().listFiles(NOTES, 10, ['.note'], 50000));
+      files = await step('look for the notes', 30000, () => nativeModule().listFiles(rootOf(place.card), 10, ['.note'], 50000));
     } catch (e) {
       return ['InkCross could not tell which note is open, so it moved nothing.', errorText(e)];
     }
@@ -426,11 +522,15 @@ export class LibraryApp {
     /** Returns where the note is afterwards. */
     const bring = async (known: string, code: string): Promise<string> => {
       const here = files.find(f => f.path === known) ?? files.filter(f => f.name.includes(code)).sort((a, b) => b.modified - a.modified)[0];
+      if (!here && cardOf(known) !== place.card) {
+        // A file cannot be renamed from the tablet to a card or back, and InkCross never deletes a note.
+        return known;
+      }
       if (!here) {
         // Gone from the tablet. Opening the puzzle asks what to do about that.
-        return `${notesIn(folder)}/${nameOf(known)}`;
+        return `${notesIn(place)}/${nameOf(known)}`;
       }
-      if (isIn(here.path, folder)) {
+      if (isIn(here.path, place)) {
         return here.path;
       }
       if (open && (open === here.path || nameOf(open) === here.name)) {
@@ -439,7 +539,7 @@ export class LibraryApp {
         return here.path;
       }
       try {
-        const to = await freeNote(folder, here.name.replace(/\.note$/i, ''));
+        const to = await freeNote(place, here.name.replace(/\.note$/i, ''));
         await this.host.moveNote(here.path, to);
         count.moved++;
         return to;
@@ -469,13 +569,12 @@ export class LibraryApp {
     if (count.moved) {
       await this.copyQuietly();
     }
-    const notes = (n: number) => (n === 1 ? '1 note' : `${n} notes`);
-    const lines = count.moved ? [`Moved ${notes(count.moved)} to ${shown(notesIn(folder))}.`] : [];
+    const lines = count.moved ? [`Moved ${some(count.moved, 'note')} to ${shown(notesIn(place))}.`] : [];
     if (count.open) {
       lines.push('The note that is open right now stayed where it was. Open another note, then tap InkCross, More and Move notes.');
     }
     if (count.failed) {
-      lines.push(`${notes(count.failed)} could not be moved. Nothing in ${count.failed === 1 ? 'it' : 'them'} has changed.`);
+      lines.push(`${some(count.failed, 'note')} could not be moved. Nothing in ${count.failed === 1 ? 'it' : 'them'} has changed.`);
     }
     return lines.length ? lines : ['All your notes are there already.'];
   }

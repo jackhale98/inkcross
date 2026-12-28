@@ -45,7 +45,7 @@ class InkCrossNativeModule(private val context: ReactApplicationContext) :
    * The tablet can keep the old native code in memory after an update. JavaScript compares this number with
    * the one it was written for. Raise it whenever a method is added or changed.
    */
-  override fun getConstants(): Map<String, Any> = mapOf("API" to 5)
+  override fun getConstants(): Map<String, Any> = mapOf("API" to 6)
 
   override fun invalidate() {
     worker.shutdown()
@@ -177,6 +177,21 @@ class InkCrossNativeModule(private val context: ReactApplicationContext) :
   @ReactMethod
   fun listFolders(root: String, limit: Double, promise: Promise) =
       work(promise) { Arguments.fromList(HostFiles.folders(File(root), limit.toInt())) }
+
+  /** SD cards and USB drives that can be used now. */
+  @ReactMethod
+  fun listCards(promise: Promise) =
+      work(promise) {
+        Arguments.createArray().apply {
+          for (card in Cards.find(context)) {
+            pushMap(
+                Arguments.createMap().apply {
+                  putString("id", card.id)
+                  putString("name", card.name)
+                })
+          }
+        }
+      }
 
   @ReactMethod
   fun clearPrints(dir: String, promise: Promise) =

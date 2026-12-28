@@ -1,4 +1,4 @@
-import {daysWith, monthNear, monthsWith, weeksOf, type Library} from '@inkcross/core';
+import {daysWith, monthNear, monthsWith, shelf, weeksOf, type Library} from '@inkcross/core';
 import React, {useMemo, useState} from 'react';
 import {StyleSheet, TouchableOpacity, View} from 'react-native';
 
@@ -15,7 +15,7 @@ export function Calendar({library, onDay}: Props) {
   const days = useMemo(() => daysWith(library), [library]);
   const months = useMemo(() => monthsWith(days), [days]);
   const [month, setMonth] = useState(months[months.length - 1]);
-  const undated = library.entries.filter(e => !e.date).length;
+  const undated = shelf(library).filter(e => !e.date).length;
 
   const go = (label: string, step: 'month' | 'year', back: boolean) => {
     const to = month && monthNear(months, month, step, back);

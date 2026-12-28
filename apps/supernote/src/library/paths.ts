@@ -1,3 +1,5 @@
+import type {Settings} from '@inkcross/core';
+
 export const STORAGE = '/storage/emulated/0';
 
 export const NOTES = `${STORAGE}/Note`;
@@ -18,12 +20,24 @@ export const PUZZLE_PLACES: readonly [folder: string, depth: number][] = [
   [`${STORAGE}/EXPORT`, 0],
 ];
 
-/** Where new notes go. `folder` is inside Note, and '' is Note itself. */
-export const notesIn = (folder: string) => (folder ? `${NOTES}/${folder}` : NOTES);
+/** A folder inside Note, or one on an SD card. */
+export type Place = Pick<Settings, 'folder' | 'card'>;
+
+/** All notes on the tablet itself, or everything on a card. */
+export const rootOf = (card?: string) => (card ? `/storage/${card}` : NOTES);
+
+/** The card that a path is on. Undefined for the tablet's own storage. */
+export function cardOf(path: string): string | undefined {
+  const [, id] = /^\/storage\/([^/]+)/.exec(path) ?? [];
+  return id === 'emulated' ? undefined : id;
+}
+
+/** Where new notes go. */
+export const notesIn = ({folder, card}: Place) => (folder ? `${rootOf(card)}/${folder}` : rootOf(card));
 
 /** A folder inside the right one counts too, because somebody sorted that note on purpose. */
-export const isIn = (path: string, folder: string) =>
-  folder ? path.startsWith(`${notesIn(folder)}/`) : path.slice(0, path.lastIndexOf('/')) === NOTES;
+export const isIn = (path: string, place: Place) =>
+  place.folder ? path.startsWith(`${notesIn(place)}/`) : path.slice(0, path.lastIndexOf('/')) === rootOf(place.card);
 
 /** For messages: the way the tablet's own file list shows it. */
-export const shown = (path: string) => path.replace(`${STORAGE}/`, '');
+export const shown = (path: string) => (cardOf(path) ? path.replace(/^\/storage\/[^/]+/, 'SD card') : path.replace(`${STORAGE}/`, ''));

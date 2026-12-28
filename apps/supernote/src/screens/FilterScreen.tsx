@@ -1,4 +1,4 @@
-import {browse, isEmptyFilter, LEVELS, ownTags, type Filter, type Library, type State} from '@inkcross/core';
+import {browse, isEmptyFilter, LEVELS, ownTags, shelf, type Filter, type Library, type State} from '@inkcross/core';
 import React from 'react';
 import {StyleSheet, View} from 'react-native';
 
@@ -14,6 +14,7 @@ const STATES: {id: State; label: string}[] = [
 /** The filter in words, for the line above the list. */
 export function describe(f: Filter, sourceName: (id: string) => string, year: number): string {
   const parts = [
+    f.archived && 'Archived',
     f.day && (f.day === 'none' ? 'Without a date' : puzzleDate(f.day, year)),
     f.state && STATES.find(s => s.id === f.state)!.label,
     f.levels?.join(' or '),
@@ -31,11 +32,16 @@ interface Props {
   sourceName: (id: string) => string;
   onChange: (filter: Filter) => void;
   onShow: () => void;
+  /** Both are about every puzzle that the filter finds. */
+  onArchive: () => void;
+  onDelete: () => void;
 }
 
-export function FilterScreen({library, filter, sourceName, onChange, onShow}: Props) {
-  const tags = ownTags(library);
-  const sources = [...new Set(library.entries.map(e => e.sourceId))];
+export function FilterScreen({library, filter, sourceName, onChange, onShow, onArchive, onDelete}: Props) {
+  const archived = shelf(library, true).length;
+  const here = shelf(library, filter.archived);
+  const tags = ownTags(here);
+  const sources = [...new Set(here.map(e => e.sourceId))];
   const found = browse(library, filter).length;
   return (
     <View style={styles.page}>
@@ -43,9 +49,22 @@ export function FilterScreen({library, filter, sourceName, onChange, onShow}: Pr
         <Button main off={!found} label={found === 1 ? 'Show 1 puzzle' : `Show ${found} puzzles`} onPress={onShow} />
         <Gap />
         <Button label="Clear" off={isEmptyFilter(filter)} onPress={() => onChange({})} />
+        {/* Never for the whole list, which nobody means. */}
+        {!isEmptyFilter(filter) && found > 0 && (
+          <>
+            <Gap />
+            <Button label={filter.archived ? 'Put back' : 'Archive'} onPress={onArchive} />
+            <Gap />
+            <Button label="Delete" onPress={onDelete} />
+          </>
+        )}
       </View>
       <Heading>How far you are</Heading>
       <Choices of={STATES} on={id => filter.state === id} onPress={id => onChange({...filter, state: filter.state === id ? undefined : id})} />
+      {(archived > 0 || filter.archived) && (
+        // The other choices are about other puzzles, so they start afresh.
+        <Choices of={[{id: 'archived', label: `Archived (${archived})`}]} on={() => filter.archived === true} onPress={() => onChange(filter.archived ? {} : {archived: true})} />
+      )}
       <Heading>Difficulty</Heading>
       <Choices of={LEVELS.map(l => ({id: l, label: l}))} on={l => filter.levels?.includes(l) === true} onPress={l => onChange({...filter, levels: flip(filter.levels, l)})} />
       <Heading>Your tags</Heading>
@@ -56,7 +75,7 @@ export function FilterScreen({library, filter, sourceName, onChange, onShow}: Pr
           onPress={t => onChange({...filter, tags: flip(filter.tags, t)})}
         />
       ) : (
-        <Lines lines={['You have none yet. Tap Tags next to a puzzle to say how hard it is, or to add a tag of your own.']} />
+        <Lines lines={['You have none yet. Tap Edit next to a puzzle to say how hard it is, or to add a tag of your own.']} />
       )}
       {sources.length > 1 && (
         <>

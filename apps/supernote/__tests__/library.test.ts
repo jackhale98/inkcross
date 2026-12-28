@@ -449,6 +449,216 @@ describe('moving notes to another folder', () => {
   });
 });
 
+describe('a puzzle that is put away', () => {
+  const copyOf = (t: FakeTablet) => JSON.parse(t.text(`${DOCS}/Backup/library.json`)!) as {entries: {id: string; archived?: true}[]; removed: string[]};
+  const forgetInstall = (t: FakeTablet) => t.under(PRIVATE).filter(p => p.includes('/library/')).forEach(p => t.files.delete(p));
+
+  /** The files are read by name, so the five by five comes first. */
+  const put = async (...names: string[]) => {
+    const s = await withPuzzles({}, ...names);
+    return {...s, id: s.app.library.entries.find(e => e.title === 'Lunch Break')!.id};
+  };
+
+  test('into the archive keeps everything, also in the copy, and comes back', async () => {
+    const {tablet, app, id} = await put('nine.puz', 'five.puz');
+    await app.open(id);
+    await app.setTags(id, ['Hard']);
+    const before = app.library.entries.find(e => e.id === id)!;
+    expect(await app.archive([id], true)).toEqual(['Archived “Lunch Break”. To see it again, tap Filter and then Archived.']);
+    expect(app.library.entries.find(e => e.id === id)).toEqual({...before, archived: true});
+    forgetInstall(tablet);
+    const fresh = load(tablet);
+    await fresh.start();
+    expect(fresh.library.entries.find(e => e.id === id)!.archived).toBe(true);
+    expect(await fresh.open(id)).toEqual({kind: 'opened'});
+    expect(await fresh.archive([id], false)).toEqual(['“Lunch Break” is back in the list.']);
+    expect(copyOf(tablet).entries.some(e => e.archived)).toBe(false);
+  });
+
+  test('for good leaves its note and its file alone, and says where the note is', async () => {
+    const {tablet, app, id} = await put('nine.puz', 'five.puz');
+    await app.open(id);
+    const [path] = ourNotes(tablet);
+    const [note, file] = [JSON.stringify(tablet.notes.get(path!)), tablet.text(`${DOCS}/nine.puz`)];
+    tablet.touched = [];
+    const said = await app.remove([id]);
+    expect(said).toEqual(['Deleted “Lunch Break”.', expect.stringMatching(/still there.*own file list/), expect.stringMatching(/^Note\/Crosswords\/Lunch Break/)]);
+    expect([JSON.stringify(tablet.notes.get(path!)), tablet.text(`${DOCS}/nine.puz`)]).toEqual([note, file]);
+    expect(tablet.touched.filter(p => p.endsWith('.note') || p.endsWith('.puz'))).toEqual([]);
+    expect(app.library.entries.map(e => e.title)).toEqual(['Tiny One']);
+    // Neither the plugin's folder nor the copy still holds the puzzle.
+    expect(tablet.under(STORAGE).concat(tablet.under(PRIVATE)).filter(p => p.endsWith(`${id}.json`)).map(p => tablet.text(p))).toEqual(['', '']);
+    expect(await app.open(id)).toMatchObject({kind: 'trouble', lines: [expect.stringMatching(/no longer in the library/)]});
+    expect((await app.remove([app.library.entries[0]!.id]))).toEqual(['Deleted “Tiny One”.']);
+  });
+
+  test('for good never comes back by itself: not at a start, not from the copy, and not after a new install', async () => {
+    const {tablet, app, id} = await put('nine.puz', 'five.puz');
+    await app.remove([id]);
+    const again = load(tablet);
+    expect(await again.start()).toEqual([]);
+    expect(await again.addPuzzles()).toEqual(['No new puzzles. Everything in your folders is already here.']);
+    expect(again.library.entries).toHaveLength(1);
+    forgetInstall(tablet);
+    const fresh = load(tablet);
+    expect(await fresh.start()).toEqual(['Brought back 1 puzzle from the copy in Document/Crosswords/Backup.']);
+    expect(fresh.library).toMatchObject({entries: [{title: 'Tiny One'}], removed: [id]});
+  });
+
+  test('for good without permission for files stays away once the copy can be read', async () => {
+    const {tablet, app, id} = await put('nine.puz', 'five.puz');
+    await app.backUp();
+    tablet.granted = false;
+    const later = load(tablet);
+    await later.start();
+    await later.remove([id]);
+    expect(copyOf(tablet).entries).toHaveLength(2);
+    tablet.granted = true;
+    const last = load(tablet);
+    expect(await last.start()).toEqual([]);
+    await last.backUp();
+    expect(copyOf(tablet)).toMatchObject({entries: [{title: 'Tiny One'}], removed: [id]});
+  });
+
+  test('comes back from its file when the owner says so, with its old note', async () => {
+    const {tablet, app: before, id} = await put('nine.puz', 'five.puz');
+    await before.open(id);
+    await before.remove([id]);
+    const app = load(tablet);
+    await app.start();
+    // The same file, in two other places.
+    tablet.putPuzzle(`${DOCS}/again/nine.puz`, fixture('nine.puz'));
+    tablet.putPuzzle(`${STORAGE}/INBOX/nine.puz`, fixture('nine.puz'));
+    tablet.putPuzzle(`${DOCS}/fifteen.puz`, fixture('fifteen.puz'));
+    expect(await app.addPuzzles()).toEqual(['Added 1 puzzle.', '1 puzzle in your folders is one that you deleted from InkCross.']);
+    expect(app.deletedFiles).toHaveLength(1);
+    expect(await app.addDeleted()).toEqual(['Added 1 puzzle.']);
+    expect(app.library).toMatchObject({removed: []});
+    expect(app.deletedFiles).toEqual([]);
+    expect(await app.open(id)).toEqual({kind: 'opened'});
+    expect(ourNotes(tablet)).toHaveLength(1);
+    // And from now on the copy has it again.
+    await app.backUp();
+    forgetInstall(tablet);
+    const fresh = load(tablet);
+    await fresh.start();
+    expect(fresh.library.entries.map(e => e.title).sort()).toEqual(['First Page', 'Lunch Break', 'Tiny One']);
+  });
+
+  test('works for many at once', async () => {
+    const {tablet, app} = await withPuzzles({}, 'nine.puz', 'five.puz', 'fifteen.puz');
+    const ids = app.library.entries.map(e => e.id);
+    await app.open(ids[0]!);
+    await app.open(ids[1]!);
+    expect(await app.archive(ids, true)).toEqual(['Archived 3 puzzles. To see them again, tap Filter and then Archived.']);
+    expect(await app.archive(ids, false)).toEqual(['3 puzzles are back in the list.']);
+    expect(await app.remove(ids)).toEqual(['Deleted 3 puzzles.', expect.stringMatching(/^2 of them have a note, and those are still there/)]);
+    expect(ourNotes(tablet)).toHaveLength(2);
+    expect(app.library).toMatchObject({entries: [], removed: ids});
+  });
+});
+
+describe('notes on an SD card', () => {
+  const CARD = {id: '1A2B-3C4D', name: 'SD card'};
+  const on = (t: FakeTablet) => t.under(`/storage/${CARD.id}`);
+  const withCard = async (...names: string[]) => {
+    const s = await withPuzzles({}, ...names);
+    s.tablet.cards = [CARD];
+    return s;
+  };
+
+  test('are made, opened and found there', async () => {
+    const {tablet, app, id} = await withCard('nine.puz');
+    expect(await app.cards()).toEqual([CARD]);
+    tablet.notes.set(`/storage/${CARD.id}/Books/x.note`, tablet.notes.get(tablet.current!)!);
+    expect(await app.folders({card: CARD.id, folder: ''})).toEqual({names: ['Books']});
+    await app.choose({card: CARD.id, folder: 'Puzzles/Daily'});
+    expect(await app.open(id)).toEqual({kind: 'opened'});
+    const path = tablet.current!;
+    expect(path).toMatch(/^\/storage\/1A2B-3C4D\/Puzzles\/Daily\/Lunch Break/);
+    // Moved on the card, then to the tablet, both by the owner.
+    for (const to of [`/storage/${CARD.id}/Elsewhere/Break [${/xw-\w+/.exec(path)![0]}].note`, `${STORAGE}/Note/Break [${/xw-\w+/.exec(path)![0]}].note`]) {
+      tablet.rename(app.library.entries[0]!.note!.path, to);
+      const later = load(tablet);
+      await later.start();
+      expect(await later.open(id)).toEqual({kind: 'opened'});
+      expect(tablet.current).toBe(to);
+      await app.patch(id, {note: later.library.entries[0]!.note!});
+    }
+    expect(tablet.touched.filter(p => p.startsWith('/storage/1A2B')).every(p => p.startsWith(`/storage/${CARD.id}/Puzzles/Daily/`))).toBe(true);
+  });
+
+  test('wait for the card, and nothing is printed or moved without it', async () => {
+    const {tablet, app, id} = await withCard('nine.puz', 'five.puz');
+    await app.choose({card: CARD.id, folder: 'Puzzles'});
+    await app.open(id);
+    await app.openSheet();
+    const before = [...app.library.entries];
+    const notes = tablet.notes.size;
+    // Another card does not count.
+    tablet.cards = [{id: '9999-0000', name: 'SD card'}];
+    tablet.current = null;
+    expect(await app.open(id)).toEqual({kind: 'lost-note', out: true});
+    for (const said of [await app.open(before[1]!.id), await app.open(id, {again: true})]) {
+      expect(said).toMatchObject({kind: 'trouble', lines: [expect.any(String), expect.stringMatching(/^New notes go to an SD card that is not in the tablet/)]});
+    }
+    expect(await app.openSheet()).toMatchObject({kind: 'trouble', lines: [expect.stringMatching(/letter sheet is on an SD card/)]});
+    expect(await app.moveNotes()).toEqual([expect.stringMatching(/not in the tablet, so InkCross moved nothing/)]);
+    expect(await app.folders({card: CARD.id, folder: ''})).toEqual({problem: 'This SD card is not in the tablet.'});
+    expect(app.library.entries).toEqual(before);
+    tablet.cards = [CARD];
+    expect(await app.open(id)).toEqual({kind: 'opened'});
+    expect(await app.openSheet()).toEqual({kind: 'opened'});
+    expect(tablet.notes.size).toBe(notes);
+  });
+
+  test('and those on the tablet are never mixed up when notes are moved', async () => {
+    const {tablet, app} = await withCard('nine.puz', 'five.puz', 'fifteen.puz');
+    const [a, b, c] = app.library.entries.map(e => e.id) as [string, string, string];
+    await app.open(a);
+    await app.choose({card: CARD.id, folder: 'One'});
+    await app.open(b);
+    await app.choose({card: CARD.id, folder: 'Two'});
+    tablet.current = `${STORAGE}/Note/Shopping.note`;
+    expect([app.strays, app.apart]).toEqual([1, 1]);
+    const pathOf = (id: string) => app.library.entries.find(e => e.id === id)!.note?.path;
+    const first = pathOf(a);
+    expect(await app.moveNotes()).toEqual(['Moved 1 note to SD card/Two.']);
+    expect([pathOf(a), on(tablet).length, tablet.under(`/storage/${CARD.id}/Two`).length]).toEqual([first, 1, 1]);
+    // Moved by the owner: found, and in the right place already.
+    tablet.rename(first!, `/storage/${CARD.id}/Two/Lunch [${/xw-\w+/.exec(first!)![0]}].note`);
+    expect(await app.moveNotes()).toEqual(['All your notes are there already.']);
+    expect([app.strays, app.apart]).toEqual([0, 0]);
+    await app.choose({card: undefined, folder: 'Crosswords'});
+    expect([app.strays, app.apart]).toEqual([0, 2]);
+    expect(await app.moveNotes()).toEqual(['All your notes are there already.']);
+    await app.open(c);
+    expect(tablet.current).toMatch(/\/Note\/Crosswords\//);
+    expect(on(tablet)).toHaveLength(2);
+  });
+
+  test('that were left half made are still recognised when the card is back', async () => {
+    const {tablet, app, id} = await withCard('nine.puz');
+    await app.choose({card: CARD.id, folder: 'Puzzles'});
+    tablet.how = {hangs: 'createNote'};
+    app.open(id);
+    await new Promise(r => setTimeout(r, 50));
+    const {path} = JSON.parse(tablet.text(`${PRIVATE}/printing.json`)!) as {path: string};
+    tablet.notes.set(path, {pages: [], ink: [], saved: [], layers: []});
+    tablet.how = {};
+    tablet.cards = [];
+    const without = load(tablet);
+    await without.start();
+    await without.open(id);
+    tablet.cards = [CARD];
+    const back = load(tablet);
+    await back.start();
+    expect(await back.open(id)).toEqual({kind: 'opened'});
+    expect(on(tablet).filter(p => p.includes('unfinished'))).toHaveLength(1);
+    expect(tablet.notes.get(tablet.current!)!.pages).toHaveLength(1);
+  });
+});
+
 test('calls that crash the plugin host, and calls that delete, are not in the app', () => {
   const files = ['src', 'src/check', 'src/host', 'src/library', 'src/screens'].flatMap(d =>
     readdirSync(join(__dirname, '..', d)).filter(f => /\.tsx?$/.test(f)).map(f => join(__dirname, '..', d, f)),

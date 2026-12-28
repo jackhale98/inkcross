@@ -3,12 +3,15 @@ import { addDays } from '../sources/days';
 import { listed, type Library, type LibraryEntry } from './library';
 import { LEVELS, sortedTags } from './tags';
 
+/** The puzzles in the list, or the archived ones. */
+export const shelf = (library: Library, archived = false): LibraryEntry[] => library.entries.filter(e => (e.archived === true) === archived);
+
 // ---------- Filters ----------
 
-/** The owner's own tags, with how many puzzles have each. Difficulties are left out. */
-export function ownTags(library: Library): { tag: string; count: number }[] {
+/** The owner's own tags, with how many of these puzzles have each. Difficulties are left out. */
+export function ownTags(entries: readonly LibraryEntry[]): { tag: string; count: number }[] {
   const counts = new Map<string, number>();
-  for (const e of library.entries) for (const t of e.tags ?? []) if (!LEVELS.includes(t)) counts.set(t, (counts.get(t) ?? 0) + 1);
+  for (const e of entries) for (const t of e.tags ?? []) if (!LEVELS.includes(t)) counts.set(t, (counts.get(t) ?? 0) + 1);
   return sortedTags([...counts.keys()]).map(tag => ({ tag, count: counts.get(tag)! }));
 }
 
@@ -18,6 +21,8 @@ export const stateOf = (e: LibraryEntry): State => (e.progress?.done ? 'solved' 
 
 /** Everything that is set has to fit. Left out means any. */
 export interface Filter {
+  /** The archived puzzles, and not the others. */
+  archived?: true;
   state?: State;
   /** Any one of these. */
   levels?: string[];
@@ -31,6 +36,7 @@ export interface Filter {
 export function fits(e: LibraryEntry, f: Filter): boolean {
   const has = (t: string) => e.tags?.includes(t) === true;
   return (
+    (e.archived === true) === (f.archived === true) &&
     (!f.state || stateOf(e) === f.state) &&
     (!f.levels?.length || f.levels.some(has)) &&
     (f.tags ?? []).every(has) &&
@@ -41,7 +47,7 @@ export function fits(e: LibraryEntry, f: Filter): boolean {
 
 export const browse = (library: Library, filter: Filter): LibraryEntry[] => listed(library).filter(e => fits(e, filter));
 
-export const isEmptyFilter = (f: Filter): boolean => !f.state && !f.levels?.length && !f.tags?.length && !f.sourceId && !f.day;
+export const isEmptyFilter = (f: Filter): boolean => !f.archived && !f.state && !f.levels?.length && !f.tags?.length && !f.sourceId && !f.day;
 
 // ---------- The calendar ----------
 
@@ -50,10 +56,10 @@ export interface DayCount {
   solved: number;
 }
 
-/** The puzzles of each day that has any. */
+/** The puzzles of each day that has any, without the archived ones. */
 export function daysWith(library: Library): Map<string, DayCount> {
   const days = new Map<string, DayCount>();
-  for (const e of library.entries) {
+  for (const e of shelf(library)) {
     if (!e.date) continue;
     const day = days.get(e.date) ?? { count: 0, solved: 0 };
     day.count++;

@@ -1,4 +1,4 @@
-import {addEntry, base64Decode, dateIn, entryOf, findEntry, FormatError, MAX_FILE_BYTES, parsePuzzle, type Library} from '@inkcross/core';
+import {addEntry, base64Decode, dateIn, entryOf, findEntry, FormatError, MAX_FILE_BYTES, parsePuzzle, wasRemoved, type Library} from '@inkcross/core';
 
 import {errorText} from '../host/errors';
 import {note, step} from '../host/log';
@@ -16,6 +16,8 @@ export interface ImportResult {
   added: number;
   /** Files holding a puzzle that is in the library already. */
   already: number;
+  /** A file for each puzzle that the owner deleted, by the id of the puzzle. They were not added. */
+  deleted: Record<string, string>;
   failed: {name: string; reason: string}[];
   /** New files left for the next time. */
   left: number;
@@ -43,20 +45,25 @@ export function readPuzzleFile(base64: string, sourceId: string, name: string, a
   return {puzzle, warnings, entry: entryOf(puzzle, addedAt)};
 }
 
-/** Reads every puzzle file that is new or has changed. The files themselves are never touched. */
+/**
+ * Reads every puzzle file that is new or has changed, or only the files in `again`, which may bring back
+ * deleted puzzles. The files themselves are never touched.
+ */
 export async function importFiles(
   start: Library,
   store: Store,
   now: () => Date,
   progress: (done: number, total: number) => void,
+  again: readonly string[] = [],
 ): Promise<ImportResult> {
   const files = await findFiles();
-  const fresh = files.filter(f => {
+  const isNew = (f: FoundFile) => {
     const seen = start.seen[f.path];
     return !(seen && seen.size === f.size && seen.modified === f.modified);
-  });
+  };
+  const fresh = files.filter(again.length ? f => again.includes(f.path) : isNew);
   const batch = fresh.slice(0, AT_ONCE);
-  const result: ImportResult = {library: start, added: 0, already: 0, failed: [], left: fresh.length - batch.length, found: files.length};
+  const result: ImportResult = {library: start, added: 0, already: 0, deleted: {}, failed: [], left: fresh.length - batch.length, found: files.length};
   let library: Library = {...start, seen: {...start.seen}};
   for (const [i, f] of batch.entries()) {
     progress(i, batch.length);
@@ -71,6 +78,8 @@ export async function importFiles(
       }
       if (findEntry(library, puzzle.id)) {
         result.already++;
+      } else if (wasRemoved(library, puzzle.id) && !again.length) {
+        result.deleted[puzzle.id] = f.path;
       } else {
         await store.savePuzzle(puzzle);
         library = addEntry(library, entry);
@@ -99,12 +108,16 @@ const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? on
 /** What to tell the owner, one line each. */
 export function importMessage(r: ImportResult): string[] {
   const lines: string[] = [];
+  const deleted = Object.keys(r.deleted).length;
   if (r.added) {
     lines.push(`Added ${count(r.added, 'puzzle')}.${r.left ? ` There are ${r.left} more. Tap Add my files again.` : ''}`);
   } else if (r.found === 0) {
     lines.push('No puzzle files found. Copy .puz or .ipuz files to Document/Crosswords or INBOX.');
-  } else if (r.failed.length === 0) {
+  } else if (r.failed.length === 0 && !deleted) {
     lines.push('No new puzzles. Everything in your folders is already here.');
+  }
+  if (deleted) {
+    lines.push(`${count(deleted, 'puzzle')} in your folders ${deleted === 1 ? 'is one' : 'are some'} that you deleted from InkCross.`);
   }
   if (r.failed.length) {
     lines.push(`${count(r.failed.length, 'file')} could not be added:`);

@@ -157,6 +157,11 @@ inkcross/
 | 52 | A plugin can move a note that is not open, and the tablet shows and opens it in its new folder. | ASSUMED | **Move notes** leaves the open note where it is, and looks for every other one by its code afterwards. |
 | 53 | **Add Plugin** takes a package called `InkCross-5.snplg` as an update of InkCross, because the plugin's ID counts and not the file's name. | ASSUMED | A failed download never harms an older package. If the name matters, save as `InkCross.snplg`. |
 | 54 | React Native text grows with the tablet's own font size unless `allowFontScaling` is false. The owner found the text of build 4 very large. Whether that was the reason is not known. | SDK (React Native 0.79 source), cause ASSUMED | All text goes through `Words` in `src/screens/ui.tsx`, which ignores the tablet's size and has three of its own. |
+| 55 | SD cards and other removable storage are covered by the same file permissions as `Note`, and "the plugin … does not need to handle this differently". | DOC | Nothing more to ask the owner. |
+| 56 | Android's `StorageManager` names the card in the tablet without needing an activity, and its folder is `/storage/<name>`. The SDK's own call for this needs an activity (fact 30). | DOC (Android), ASSUMED on the Nomad | `Cards.kt` looks for cards. If it finds none, the folder screen shows only the tablet. |
+| 57 | `createNote`, `openFile`, Check and the letter sheet work with a note on an SD card. The docs only ask for a "note file path". The tablet's own change log says that notes keep working on a card. | ASSUMED | The first print to a card is the test. |
+| 58 | A file cannot be renamed from the tablet's storage to a card, because they are two file systems. | DOC (Android) | InkCross moves notes only within one storage. The owner moves the others in the tablet's file list, and InkCross finds them by their code. |
+| 59 | A rename inside the shared folders works with only the read and write permissions. The spike saved its report that way. Whether `plugin.permission.FILE:DELETE` is ever needed for a move is not documented. | GATE 1 for `Document` | InkCross does not ask for it, and deletes nothing. |
 
 ---
 
@@ -378,10 +383,18 @@ Both are behind **Type an address** on the Sites screen, which is this plan's "A
 | The Puzzle Pit, Mondays | `pageLinkSource` on `https://thepuzzlepit.com/feed/`. Each puzzle is a `.puz` in a `.zip`. | **Built.** Opened the same day. The site's robots rules allow it. | Off until terms review |
 | Crosshare daily minis and puzzles by link | Month page `https://crosshare.org/dailyminis/{year}/{month}`, then `https://crosshare.org/api/puz/{id}` | Used by two open-source apps, not tested here. **Crosshare's robots rules refused our automated check, so ask its maintainers first.** | Off until they agree |
 | Kegler's Kryptics, cryptic crosswords by Ron Sweet | `pageLinkSource` on `https://kegler.gitlab.io/Block_style/`, handing out three at a time | **Built.** Opened on 27 Dec 2026. The page links 93 `.puz` files. A collection, not a daily puzzle. Its files explain every answer in their notes, so InkCross leaves out notes that do that. The bar-style page has no `.puz` files. The site states no terms beyond "Copyright © Kegler", and invites e-mail. | Off until terms review |
+| Canuck Crosswords by Ron Ammirante, Fridays | `pageLinkSource` on `https://ronammirante.github.io/Canuck_Crosswords/` | **Built.** Opened on 28 Dec 2026. Weekly since 20 Nov 2026. There is no robots file. The page allows personal use, and asks for permission before anything is republished or adapted. | Off until terms review |
+| Muller Monthly Music Meta | `pageLinkSource` on the page of the year, `https://pmxwords.com/{year}-puzzles/`, handing out three at a time | **Built.** Opened the same day. The site's robots rules allow it. Each puzzle is part of a contest and hides one more answer. | Off until terms review |
+| The Guardian, daily and cryptic | Pages with the puzzle inside, no `.puz` files | Not built. **Its robots file does not permit other uses, and names licensing@theguardian.com.** The best one to ask, because it is daily and free to read. | Out until they agree |
 | Universal, daily | `https://herbach.dnsalias.com/uc/uc{yy}{MM}{dd}.puz` | Linked by Daily Crossword Links for 25 Dec 2026, and answered with a real `.puz` on 27 Dec. A volunteer mirror, not the publisher. **Its robots rules refuse every automated visitor, as Crosshare's do, so ask the person who runs it first.** | Off until they agree |
 | Universal Sunday, Washington Post Sunday, Jonesin' | Same mirror: `uc/ucs…`, `WaPo/wp…`, `Jonesin/jz…` | Patterns seen in another app's code, not tested. The same robots rules apply. | Off until they agree |
 
-**Club 72 is not in the list.** Its files are on Dropbox, whose robots rules turn away apps. The owner can download them in a browser and tap **Add my files**.
+**What else was looked at.** On 28 December 2026 we visited 97 small crossword sites that Daily Crossword Links had listed in the last 30 days, one page each. Left out:
+
+- **Files on Dropbox or Google Drive**, whose robots rules turn away apps: Club 72, Jeff's Puzzles, inteltainment, Bewilderingly, Mad Dog Cryptics, matthewluter.com, Good Clues for People Who Love Bad Clues, Pun of a Kind and others. The owner can download them in a browser and tap **Add my files**.
+- **Tales from the Cryptic Crosswords**: its files come over plain `http` from another site, and it appears irregularly.
+- **Private Eye**: we found only a picture, no puzzle file.
+- **xwordinfo, squares.io and sa.ilbo.at**: their robots rules refuse us.
 
 **Signing in to the New York Times was asked for on 27 December 2026, and stays out.** Its [terms](https://thenewyorktimeshelpcenter.helpjuice.com/115014893428-Terms-of-Service) (effective 20 January 2026) forbid giving a login to anyone else (6.1) and collecting content by automated means without written consent (4.1), and say that accounts that share a login may be cancelled. InkCross would also have to keep a password or a session key on the tablet. Users would carry that risk, so no build does this.
 
@@ -622,6 +635,11 @@ Then update section 3, write `docs/gate-1.md` with the measurements and decision
 - A choice of folder inside `Note` for new notes, and **Move notes** for the ones already there. It never replaces a note and never moves the open one.
 - A calendar, and a filter by progress, difficulty, site and tags. The owner sets the difficulty and the tags, because puzzle files do not say how hard they are.
 - New versions: InkCross asks GitHub for the newest release, at most once a day and only when the owner gets puzzles, or when asked under **More**. It downloads the package to `MyStyle` after a yes, and keeps it only if its SHA-256 is the one GitHub lists.
+
+*Built early, at the owner's request (28 December 2026, versionCode 7):*
+
+- Archive and delete, for one puzzle or for everything a filter finds. An archived puzzle keeps its note, tags and progress. A deleted one is forgotten, and does not come back by itself from the second copy, a download or a folder scan. Deleting never touches a note or a file of the owner's.
+- New notes can go to an SD card. If the card is out, nothing is printed, moved or given up for lost.
 
 ### Phase 7: PWA
 

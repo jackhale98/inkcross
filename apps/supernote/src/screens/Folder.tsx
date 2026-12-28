@@ -1,22 +1,28 @@
-import {cleanFolderName, soundFolder} from '@inkcross/core';
+import {cleanFolderName, soundCard, soundFolder} from '@inkcross/core';
 import React, {useEffect, useState} from 'react';
 import {StyleSheet, TouchableOpacity, View} from 'react-native';
 
-import {notesIn, shown} from '../library/paths';
-import {Box, Button, Gap, Heading, Lines, mm, Pager, touchable, useScale, Words} from './ui';
+import type {Card} from '../host/native';
+import {notesIn, shown, type Place} from '../library/paths';
+import {Box, Button, Choices, Gap, Heading, Lines, mm, Pager, touchable, useScale, Words} from './ui';
 
 const PER_PAGE = 6;
+/** Not a name that a card can have. */
+const TABLET = '';
 
 interface Props {
-  /** The folder in use, inside Note. */
-  start: string;
-  onList: (folder: string) => Promise<{names: string[]} | {problem: string}>;
-  onUse: (folder: string) => void;
+  /** The folder in use. */
+  start: Place;
+  onCards: () => Promise<Card[]>;
+  onList: (place: Place) => Promise<{names: string[]} | {problem: string}>;
+  onUse: (place: Place) => void;
 }
 
-/** Chooses a folder inside Note. A new one is only made when the first note goes into it. */
-export function Folder({start, onList, onUse}: Props) {
-  const [folder, setFolder] = useState(start);
+/** Chooses a folder inside Note, or one on an SD card. A new one is only made when the first note goes into it. */
+export function Folder({start, onCards, onList, onUse}: Props) {
+  const [card, setCard] = useState(start.card);
+  const [cards, setCards] = useState<Card[]>([]);
+  const [folder, setFolder] = useState(start.folder);
   const [found, setFound] = useState<{names: string[]} | {problem: string} | null>(null);
   const [wanted, setPage] = useState(0);
   const [text, setText] = useState('');
@@ -24,15 +30,28 @@ export function Folder({start, onList, onUse}: Props) {
 
   useEffect(() => {
     let here = true;
-    setFound(null);
-    setPage(0);
-    onList(folder).then(f => here && setFound(f));
+    onCards().then(c => here && setCards(c.filter(({id}) => soundCard(id))));
     return () => {
       here = false;
     };
-  }, [folder, onList]);
+  }, [onCards]);
 
+  useEffect(() => {
+    let here = true;
+    setFound(null);
+    setPage(0);
+    onList({card, folder}).then(f => here && setFound(f));
+    return () => {
+      here = false;
+    };
+  }, [card, folder, onList]);
+
+  const storages = [{id: TABLET, label: 'This tablet'}, ...cards.map(({id, name}) => ({id, label: name || 'SD card'}))];
+  if (card && !cards.some(c => c.id === card)) {
+    storages.push({id: card, label: 'SD card'});
+  }
   const names = found && 'names' in found ? found.names : [];
+  const problem = found && 'problem' in found ? found.problem : undefined;
   const pages = Math.max(1, Math.ceil(names.length / PER_PAGE));
   const page = Math.min(wanted, pages - 1);
   const inside = (name: string) => (folder ? `${folder}/${name}` : name);
@@ -47,9 +66,20 @@ export function Folder({start, onList, onUse}: Props) {
   return (
     <View style={styles.page}>
       <Heading>Where new notes go</Heading>
-      <Words style={styles.path}>{shown(notesIn(folder))}</Words>
+      {storages.length > 1 && (
+        <Choices
+          of={storages}
+          on={id => id === (card ?? TABLET)}
+          onPress={id => {
+            setCard(id || undefined);
+            // Each has folders of its own.
+            setFolder('');
+          }}
+        />
+      )}
+      <Words style={styles.path}>{shown(notesIn({card, folder}))}</Words>
       <View style={styles.choices}>
-        <Button main label="Use this folder" onPress={() => onUse(folder)} />
+        <Button main label="Use this folder" off={problem !== undefined} onPress={() => onUse({card, folder})} />
         <Gap />
         <Button label="Up" off={folder === ''} onPress={() => setFolder(folder.includes('/') ? folder.slice(0, folder.lastIndexOf('/')) : '')} />
       </View>
@@ -60,7 +90,7 @@ export function Folder({start, onList, onUse}: Props) {
         <Gap />
         <Button label="Add" off={!canAdd} onPress={add} />
       </View>
-      {found && 'problem' in found && <Lines lines={[found.problem]} />}
+      {problem !== undefined && <Lines lines={[problem]} />}
       {names.slice(page * PER_PAGE, (page + 1) * PER_PAGE).map(name => (
         <TouchableOpacity key={name} activeOpacity={1} accessibilityRole="button" disabled={!soundFolder(inside(name))} style={[styles.row, {height}]} onPress={() => setFolder(inside(name))}>
           <Words style={styles.name} numberOfLines={1}>
@@ -71,7 +101,13 @@ export function Folder({start, onList, onUse}: Props) {
       ))}
       <Pager page={page} pages={pages} onPage={setPage} />
       <View style={styles.hint}>
-        <Lines lines={['InkCross then offers to move the notes you already have. You can also move them yourself, because InkCross finds them anywhere in Note.']} />
+        <Lines
+          lines={[
+            card
+              ? 'Notes on a card can only be opened while the card is in the tablet. InkCross leaves the notes you already have where they are.'
+              : 'InkCross then offers to move the notes you already have. You can also move them yourself, because InkCross finds them anywhere in Note.',
+          ]}
+        />
       </View>
     </View>
   );
