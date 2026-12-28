@@ -8,14 +8,19 @@ Prepared 26 December 2026 against `sn-plugin-lib` 0.2.5 and `@supernote-plugin/s
 
 ## 0. How to use this file
 
-**For the owner**
+The project started from this file, on 26 December 2026. It is kept up to date as things get built, so it says what is there as well as what is planned. To try InkCross, see `README.md`.
 
-1. Put this file in an empty folder as `PLAN.md` and start Claude Code there.
-2. Paste:
+**Where things stand (28 December 2026, versionCode 8)**
 
-   > Read PLAN.md in full. Do Phase 0, Phase 1 and Phase 2, then stop at Gate 1 and tell me exactly what to install and test on my Nomad.
-
-3. Install the test plugin, write in its grid, and give Claude Code the exported results file. The rest of the build depends on them.
+| Phase | State |
+|---|---|
+| 0 Setup, 1 Spike plugin, 2 Core | Done. The measurements are in `docs/gate-1.md` |
+| 3 From file to page | Done, and confirmed on the Nomad. See `docs/gate-2.md` |
+| 4 Check | Built. The owner says that it works well. The questions of Gate 3 are still open, see `docs/gate-3.md` |
+| 5 Downloads | Built, and extended in versionCode 7 and 8. The owner says that it works well. Losing the Wi-Fi during a download has not been tried on the Nomad |
+| 6 Polish | Partly built, in the order the owner asked for things. Not started: revealing answers, solving time, statistics |
+| 7 PWA | Not started. `apps/try-out` is only a page for trying the handwriting in a browser |
+| 8 Release | Partly done. The repository is public, and GitHub releases each build. The terms of the sites still need a person to read them |
 
 **For Claude Code: working rules**
 
@@ -36,10 +41,11 @@ Copy these rules, the commands from Phase 0 and section 3 into `CLAUDE.md` durin
 
 **In scope for v1**
 
-- Import `.puz` and `.ipuz` files from a folder, and download from a small set of free sources
+- Import `.puz` and `.ipuz` files from anywhere a plugin may read, and download from a small set of free sources
 - Print a puzzle into a Supernote note, laid out for the Nomad
 - Read handwritten letters, check them, mark mistakes, detect completion
-- Reveal a letter or word, resume, simple statistics
+- Browse, tag, archive and delete puzzles, and choose where the notes go
+- Reveal a letter or word, simple statistics (not built yet)
 
 **Out of scope**
 
@@ -78,19 +84,24 @@ inkcross/
     src/formats/          puz.ts, ipuz.ts, sniff.ts   (jpz later)
     src/sources/          types.ts, builders.ts, registry.ts, pipeline.ts, own.ts, memory.ts
     src/layout/           page layout → draw list
-    src/ink/              stroke-to-square assignment, rasteriser, recognisers
-    src/game/             check, reveal, completion, stats
-    src/library/          the saved library: entries, note names and codes, migrations
+    src/ink/              stroke-to-square assignment, the letter network, the owner's samples
+    src/game/             check and completion, later reveal and statistics
+    src/puzzle/           numbering, and notes that would give the answers away
+    src/text/  src/util/  clue text, bytes, unzip, SHA-256
+    src/library/          the saved library: entries, note names and codes, migrations, browsing, tags, settings, releases
     test/
   apps/supernote/         React Native 0.79.2 plugin
     index.js              buttons and listeners, at module scope
-    src/host/             NoteHost.ts, SupernoteHost.ts, native.ts, log.ts
-    src/library/          saving, importing, printing, and what each button does
-    src/screens/          Library, Sources, Address, Review, and later Settings
+    src/host/             the only code that talks to the SDK and the Kotlin module
+    src/library/          saving, importing, downloading, printing, cards, updates
+    src/check/            Checker.ts: read, compare, mark, learn
+    src/screens/          Library, Calendar, Filter, Edit, Files, Sources, Address, Folder, Review, More
     __tests__/            fakeTablet.ts stands in for the SDK and the Kotlin module
   apps/spike/             the Gate 1 probe plugin (kept for diagnostics)
-  apps/pwa/               Phase 7
-  tools/                  fixture writer, model training, stroke replay
+  apps/try-out/           a browser page that runs the core, for trying the handwriting
+  apps/pwa/               Phase 7, not there yet
+  tools/                  build and check scripts, fixture writer, model training, source check
+  docs/                   results of the gates, sample pages, pictures of the screens
 ```
 
 **Do not hoist the plugin's dependencies.** The official `buildPlugin.sh` scans the plugin's own `node_modules`, so give each app its own `package.json` and lockfile. Let Metro find core through `watchFolders` and an alias. Keep `packages/core` free of runtime dependencies.
@@ -99,7 +110,7 @@ inkcross/
 
 ## 3. What we know, and how well
 
-**SDK** = read in the SDK or template source. **DOC** = official docs. **FIELD** = reported by other plugin authors on real devices. **GATE 1** = measured on the owner's Nomad on 27 December 2026, see `docs/gate-1.md`. **GATE 2** = confirmed there the same day with the app itself, see `docs/gate-2.md`. What the owner said about build 4 is in `docs/gate-3.md`. **ASSUMED** = must be tested.
+**SDK** = read in the SDK or template source. **DOC** = official docs. **FIELD** = reported by other plugin authors on real devices. **GATE 1** = measured on the owner's Nomad on 27 December 2026, see `docs/gate-1.md`. **GATE 2** = confirmed there the same day with the app itself, see `docs/gate-2.md`. What the owner said about versionCode 4 and 8 is in `docs/gate-3.md`: that they work well, without answers to the single questions. **ASSUMED** = must be tested.
 
 | # | Fact | Basis | What it means |
 |---|---|---|---|
@@ -163,7 +174,7 @@ inkcross/
 | 58 | A file cannot be renamed from the tablet's storage to a card, because they are two file systems. | DOC (Android) | InkCross moves notes only within one storage. The owner moves the others in the tablet's file list, and InkCross finds them by their code. |
 | 59 | A rename inside the shared folders works with only the read and write permissions. The spike saved its report that way. Whether `plugin.permission.FILE:DELETE` is ever needed for a move is not documented. | GATE 1 for `Document` | InkCross does not ask for it, and deletes nothing. |
 | 60 | The six shared folders and SD cards are all a plugin may read. `Download` and other folders outside them are not covered by any permission. | DOC (fact 12, fact 55) | **Add my files** looks in all of them. A file anywhere else has to be moved into one. |
-| 61 | Looking through all of those folders, up to 12 levels deep, takes little time on a full tablet or card. Listing has a limit of one minute for each. | ASSUMED | The first **Add my files** is the test. |
+| 61 | Looking through all of those folders, up to 12 levels deep, takes little time on a full tablet or card. Listing has a limit of one minute for each. | ASSUMED | The owner had no complaint about versionCode 8, and nobody has timed it. |
 
 ---
 
@@ -459,11 +470,13 @@ Map every failure to a `SourceError`, and say what the user can do. For example:
 - Text is ISO-8859-1 before version 2.0 and may be UTF-8 from 2.0.
 - Support the `GRBS` and `RTBL` rebus sections and `GEXT` circles. Skip unknown sections by length.
 - Verify checksums but only warn on mismatch, since real files are often slightly wrong.
-- If the solution is scrambled, set `solutionState: 'locked'`. The puzzle stays solvable, but Check is off unless the user enters the key. Do not brute-force it.
+- If the solution is scrambled, set `solutionState: 'locked'`. The puzzle stays solvable, but Check is off unless the user enters the key. Do not brute-force it. *So far:* the core can open one with its key, but no screen asks for it.
 
 **`.ipuz`** is JSON. Support plain crosswords with blocks, circles, shading and rebus. Reject other kinds with a clear message.
 
 **`.jpz`** is XML, sometimes zipped. Leave it until after v1.
+
+**`.zip`** holds other files. A download takes the first puzzle in it, because sites pack one. **Add my files** lists every puzzle in it and reads each without unpacking the rest.
 
 **Safety:** treat every file as hostile. Cap file size at 5 MB and grids at 50×50, bounds-check every read, and strip HTML from clues to plain text plus italics.
 
@@ -477,7 +490,7 @@ Measured on 27 December 2026 with our own 15×15 sample (80 clues), its clues pa
 |---|---|---|---|
 | **Grid and every clue on one page** | **5.2–5.5 mm** | 24–27 px for clues of 21–34 characters on average | **Default, chosen by the owner at Gate 1** |
 | Grid and Across on page 1, Down on page 2 | 5.4 mm | 30–32 px | Used by itself when the clues are too long for one page, from about 35 characters on average |
-| Grid alone at full width, clues on other pages | 7.5 mm | 34 px | "Large squares" option |
+| Grid alone at full width, clues on other pages | 7.5 mm | 34 px | Used by itself for 21×21. As an option for other grids it is only in the sample pages so far |
 
 The owner was fine with the smallest squares on the test page, 62 px or 5.2 mm, and does not want to turn pages back and forth. So every clue on one page comes first, then larger text, then larger squares.
 
@@ -641,7 +654,7 @@ Then update section 3, write `docs/gate-1.md` with the measurements and decision
 
 - *Added at the owner's request:* a letter sheet for teaching any user's handwriting, and a screen to go through unsure and wrong squares, both moved here from Phase 6
 
-**Done when:** replay tests on the owner's exported strokes meet the section 8 targets, and no code path edits or deletes the user's strokes. **Gate 3: the owner solves one full puzzle.** Built on 27 December 2026 as versionCode 3, and waiting for Gate 3. The replay met the target for letters read right, but not the one for being confidently wrong. See section 8. The owner tried versionCode 4 and said that it works well. What that leaves open is in `docs/gate-3.md`.
+**Done when:** replay tests on the owner's exported strokes meet the section 8 targets, and no code path edits or deletes the user's strokes. **Gate 3: the owner solves one full puzzle.** Built on 27 December 2026 as versionCode 3. The replay met the target for letters read right, but not the one for being confidently wrong. See section 8. The owner said of versionCode 4 and again of versionCode 8 that it works well. They have not reported on one full puzzle, so what that leaves open is in `docs/gate-3.md`.
 
 ### Phase 5: Downloads
 
@@ -650,14 +663,14 @@ Then update section 3, write `docs/gate-1.md` with the measurements and decision
 - Clear per-source status: ready, not published yet, failed and why
 - Tests use recorded response shapes with invented puzzle content. `npm run sources:check` contacts the real sites and is run by hand only, never in automated builds.
 
-**Done when:** at least one publisher source works on the Nomad, and unplugging Wi-Fi mid-download leaves nothing broken. Built on 27 December 2026 as versionCode 4, and waiting for the owner to try both. The tests cut the connection after every request, and stop the plugin after every file it writes.
+**Done when:** at least one publisher source works on the Nomad, and unplugging Wi-Fi mid-download leaves nothing broken. Built on 27 December 2026 as versionCode 4. The owner said of versionCode 4 and again of versionCode 8 that it works well. Unplugging the Wi-Fi is still to be tried. The tests cut the connection after every request, and stop the plugin after every file it writes.
 
 ### Phase 6: Polish
 
 - Reveal letter, word or grid, recorded as assisted in statistics
 - Solve time from pen activity, with gaps over two minutes excluded, since timers are unreliable
 - Statistics by size and weekday. Streaks are optional and off by default.
-- Settings: layout style, clue text size, marks on or off, sources
+- Settings: layout style, clue text size, marks on or off. (Text size of the screens, folder for notes and sources are there, see below.)
 
 *Built early, at the owner's request (27 December 2026, versionCode 5):*
 
@@ -688,9 +701,9 @@ Then update section 3, write `docs/gate-1.md` with the measurements and decision
 
 ### Phase 8: Release
 
-- README with screenshots, install steps and limits, plus a privacy note: no analytics, no accounts, handwriting never leaves the device
-- `THIRD_PARTY.md` for fonts, datasets and references
-- Ask the owner before publishing anywhere, and re-check each source's terms before enabling it by default for other people
+- README with screenshots, install steps and limits, plus a privacy note: no analytics, no accounts, handwriting never leaves the device. *Done, with pictures drawn on a computer. Photos of the Nomad would be better.*
+- `THIRD_PARTY.md` for fonts, datasets and references. *Done.*
+- Ask the owner before publishing anywhere, and re-check each source's terms before enabling it by default for other people. *The owner said yes to GitHub on 27 December 2026, and nowhere else. No source is on by default, because nobody has recorded a review of its terms.*
 
 ---
 
@@ -701,7 +714,8 @@ Then update section 3, write `docs/gate-1.md` with the measurements and decision
 | Parsers | Original fixtures, plus thousands of randomly damaged files. No crash, hang or runaway memory. |
 | Layout | Geometry snapshots. No text overlap, nothing off the page. |
 | Ink | Replay of real strokes exported by the owner. Report accuracy, a confusion table and confident errors on every change. |
-| Plugin flows | `FakeNoteHost` that can fail, stall, reorder events, change page mid-check and return digitiser units |
+| Plugin flows | `apps/supernote/__tests__/fakeTablet.ts`, a pretend tablet that can fail, stall, reorder events, change page mid-check, lose its card and return digitiser units |
+| Kotlin module | `npm run check:native`, on real Android drawing and file code, without a tablet |
 | Downloads | Fake `HttpClient`: timeout, 403, 404, 429, a web page served as `.puz`, truncated and oversized files |
 | Device | A short checklist per gate, run by the owner |
 
@@ -724,13 +738,14 @@ Keep the owner's handwriting samples out of a public repository unless they agre
 
 ## 12. Decisions for the owner
 
-The plan uses these defaults. Change any before Phase 3.
+These are the choices the project was built on.
 
 1. **Name:** InkCross
 2. **Licence:** MIT, with no code taken from Forkyz or Shortyz. Choosing GPL-3.0 instead would allow reuse of Forkyz code.
 3. **Default layout:** grid and every clue on one page, chosen by the owner on 27 December 2026
 4. **Marks:** shown only when Check is tapped, never automatically
-5. **Mirror-hosted puzzles:** available but off
+5. **Mirror-hosted puzzles:** not built. The mirror turns away automated visitors, so its owner has to be asked first (section 5)
+6. **Repository:** public on GitHub, chosen by the owner on 27 December 2026
 
 ---
 

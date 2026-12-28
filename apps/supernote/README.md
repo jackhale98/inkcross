@@ -1,11 +1,20 @@
 # InkCross for Supernote
 
-A library of crossword files on the tablet. Each puzzle is printed into a note of its own, and you solve it with the pen like any other note.
+The guide. InkCross keeps a library of crosswords on the tablet, prints each one into a note of its own, and checks what you write there.
 
-## Steps for the owner
+- [First steps](#first-steps)
+- [What Check tells you](#what-check-tells-you)
+- [Downloads](#downloads) and [puzzle files of your own](#puzzle-files-of-your-own)
+- [Finding a puzzle again](#finding-a-puzzle-again), [archive and delete](#archive-and-delete)
+- [Where your notes go](#where-your-notes-go), also on an SD card
+- [New versions](#new-versions)
+- [Where things are](#where-things-are), and what InkCross never touches
+- [How the code is arranged](#how-the-code-is-arranged)
+
+## First steps
 
 1. Copy `InkCross.snplg` to the Nomad's `MyStyle` folder.
-2. On the Nomad, open **Settings → Apps → Plugins → Add Plugin** and select InkCross. If you had an earlier build, restart the tablet.
+2. On the Nomad, open **Settings → Apps → Plugins → Add Plugin** and select InkCross. After an update, restart the tablet if InkCross asks for it.
 3. Open any note, tap **InkCross** in the toolbar and then **Teach it**. The letter sheet opens. Choose **Always allow** if the tablet asks.
 4. Write the alphabet in the squares, once or up to three times. Tap **Check** in the toolbar. If a letter looks like another one, InkCross says which, and puts a thick frame around its square. Rewrite it and check again, or leave it if InkCross says that it knows every letter.
 5. Tap **InkCross**, then **Sites**, and turn on the sites you want. Tap **Get today’s puzzles**, and choose **Always allow** when the tablet asks about the internet. For puzzle files of your own, copy them to any folder of the tablet, such as `INBOX`, and tap **Add my files**.
@@ -17,44 +26,33 @@ A library of crossword files on the tablet. Each puzzle is printed into a note o
 
 If something goes wrong, tap **InkCross**, **More**, **Save a report**, and send back `Document/Crosswords/InkCross report.txt`. It has no puzzle titles, note names, handwriting or web addresses you typed in it.
 
-## Puzzle files of your own
+## What Check tells you
 
-**Add my files** finds `.puz` and `.ipuz` files in `Document`, `EXPORT`, `INBOX`, `MyStyle`, `Note` and `SCREENSHOT`, in every folder inside them, and anywhere on an SD card. It also looks inside `.zip` files, so a pack of puzzles needs no unpacking. Supernote lets a plugin read nothing else, so move files from any other folder into one of these.
+Check reads the page, puts its marks in the squares and shows one line, such as "142 of 187 filled. 3 wrong, 2 unsure." The next Check clears the old marks first. Once every square is right, it says that you have finished.
 
-With more than 30 new files, InkCross shows the folders first. Tap **Add** beside the ones you want, or **Add them all**. It copies the puzzles, and leaves your files as they are.
+| Mark | What it means |
+|---|---|
+| A small triangle in the corner | The letter is wrong |
+| "?" | InkCross cannot tell what you wrote. It does not mean that the letter is wrong |
 
-## Finding a puzzle again
+**Go through them** shows each of these squares with your own writing. Tap the letter you meant. InkCross checks that letter instead, and reads you better the next time.
 
-- **Calendar** shows which days have puzzles. Tap a day to see them. Black days have something left to solve.
-- **Edit**, beside each puzzle, is for its difficulty and up to six words of your own.
-- **Filter** shows only the puzzles you have not started, the hard ones, those from one site, those with a certain tag, or the archived ones. **Show all** ends it.
+If it marks nothing, the message says why:
 
-InkCross does not guess how hard a puzzle is, because the files do not say.
+| Message | What to do |
+|---|---|
+| This note has no InkCross puzzle in it | Tap **Check** in a note that InkCross printed |
+| The grid is on page … | Turn to that page and tap **Check** again |
+| You wrote or turned the page while InkCross was checking | Tap **Check** again, and keep the pen up until the result appears |
+| There is writing on the layer called InkCross | Move your writing to the main layer. The other one is for the marks |
+| The answers are locked, or the puzzle came without answers | You can solve it, but nobody can check it here |
+| InkCross was updated. Restart the tablet to finish | Restart the tablet |
 
-## Archive and delete
-
-Both are under **Edit**. To do it for many at once, set a **Filter**, for example **Solved**, and tap **Archive** or **Delete** there.
-
-- **Archive** takes a puzzle out of the list and the calendar, and keeps everything else. To see it again, tap **Filter** and then **Archived**. **Put back** returns it to the list.
-- **Delete** makes InkCross forget the puzzle, its tags and how far you got. This cannot be undone. Your note and your puzzle file stay, because InkCross never deletes either. It tells you where the note is, so that you can remove it in the tablet's own file list.
-
-A deleted puzzle does not come back by itself. If its file is still in your folders, **Add my files** asks whether you want it again. Typing its address under **Sites** also brings it back.
+A Sunday puzzle takes three pages, with the grid on the first. If the squares would be too small to write in, InkCross asks before it prints.
 
 ## Squares with more than one letter
 
 Some puzzles have a rebus: a square that holds a whole word. Write the word small, with a little room between the letters, or write only its first letter. Both count. If InkCross shows a "?", tap **Go through them** and type what you wrote.
-
-## Where your notes go
-
-New notes go to `Note/Crosswords`. **More → Change** picks another folder in `Note`, or makes a new one. InkCross then offers to move the notes you already have, with everything you wrote. It leaves the note that is open where it is, and never replaces another note. **Move notes** under **More** brings the rest later.
-
-**On an SD card.** With a card in the tablet, **More → Change** also offers the card. Your existing notes stay where they are. To put them on the card, move them in the tablet's own file list. InkCross finds them again by the `xw-…` code. While the card is out, InkCross says so when you tap one of its puzzles, and prints nothing new until the card is back or you choose another folder. Only notes go to the card. The library and its second copy stay on the tablet.
-
-## New versions
-
-**More → Look for one** asks GitHub for the newest InkCross. If there is one, InkCross downloads it to `MyStyle` and tells you what to tap: a plugin cannot install itself, so the last step is **Settings → Apps → Plugins → Add Plugin**. It keeps the file only if it is exactly the one on the Releases page. Your puzzles are copied to `Document/Crosswords/Backup` first.
-
-InkCross also asks once a day by itself, when you get puzzles. It sends nothing about you or your puzzles.
 
 ## Downloads
 
@@ -83,6 +81,41 @@ InkCross goes online only when you tap **Get today’s puzzles**, **Get more**, 
 InkCross keeps such an address only if a puzzle really came from it.
 
 The puzzles belong to the people who made them. They are for your own solving, so please do not pass the files on. InkCross does not work with the New York Times or anything behind a login, and it says who it is to every site.
+
+## Puzzle files of your own
+
+**Add my files** finds `.puz` and `.ipuz` files in `Document`, `EXPORT`, `INBOX`, `MyStyle`, `Note` and `SCREENSHOT`, in every folder inside them, and anywhere on an SD card. It also looks inside `.zip` files, so a pack of puzzles needs no unpacking. Supernote lets a plugin read nothing else, so move files from any other folder into one of these.
+
+With more than 30 new files, InkCross shows the folders first. Tap **Add** beside the ones you want, or **Add them all**. It copies the puzzles, and leaves your files as they are.
+
+## Finding a puzzle again
+
+- **Calendar** shows which days have puzzles. Tap a day to see them. Black days have something left to solve.
+- **Edit**, beside each puzzle, is for its difficulty and up to six words of your own.
+- **Filter** shows only the puzzles you have not started, the hard ones, those from one site, those with a certain tag, or the archived ones. **Show all** ends it.
+
+InkCross does not guess how hard a puzzle is, because the files do not say.
+
+## Archive and delete
+
+Both are under **Edit**. To do it for many at once, set a **Filter**, for example **Solved**, and tap **Archive** or **Delete** there.
+
+- **Archive** takes a puzzle out of the list and the calendar, and keeps everything else. To see it again, tap **Filter** and then **Archived**. **Put back** returns it to the list.
+- **Delete** makes InkCross forget the puzzle, its tags and how far you got. This cannot be undone. Your note and your puzzle file stay, because InkCross never deletes either. It tells you where the note is, so that you can remove it in the tablet's own file list.
+
+A deleted puzzle does not come back by itself. If its file is still in your folders, **Add my files** asks whether you want it again. Typing its address under **Sites** also brings it back.
+
+## Where your notes go
+
+New notes go to `Note/Crosswords`. **More → Change** picks another folder in `Note`, or makes a new one. InkCross then offers to move the notes you already have, with everything you wrote. It leaves the note that is open where it is, and never replaces another note. **Move notes** under **More** brings the rest later.
+
+**On an SD card.** With a card in the tablet, **More → Change** also offers the card. Your existing notes stay where they are. To put them on the card, move them in the tablet's own file list. InkCross finds them again by the `xw-…` code. While the card is out, InkCross says so when you tap one of its puzzles, and prints nothing new until the card is back or you choose another folder. Only notes go to the card. The library and its second copy stay on the tablet.
+
+## New versions
+
+**More → Look for one** asks GitHub for the newest InkCross. If there is one, InkCross downloads it to `MyStyle` and tells you what to tap: a plugin cannot install itself, so the last step is **Settings → Apps → Plugins → Add Plugin**. It keeps the file only if it is exactly the one on the Releases page. Your puzzles are copied to `Document/Crosswords/Backup` first.
+
+InkCross also asks once a day by itself, when you get puzzles. It sends nothing about you or your puzzles.
 
 ## Where things are
 

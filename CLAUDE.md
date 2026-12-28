@@ -50,20 +50,27 @@ npx @react-native-community/cli init spike \
 - `apps/supernote` is the app. Only `src/host` may touch `sn-plugin-lib`. Its README says how the code is arranged.
 - `tools/letter-model` trains the letter network, by hand and off the tablet. Its picture-making is written three times, in Python, TypeScript and Kotlin. Change all three together. The tests compare them.
 - `apps/spike` is the Gate 1 probe plugin, kept for future probes. Both `buildPlugin.sh` files are the official script with changes marked `InkCross:`.
+- `docs/sample` is drawn by `npm run sample`. The pictures in `docs/screens` were made by hand from the app's screens in the tests, with the versionCode 8 layout.
 - `apps/try-out` is a browser page that runs the real core. It says nothing about how the tablet behaves.
 - `.github/workflows/build.yml` checks every push. On `main` it releases the app as `build-<versionCode>`, and skips a number that is already out. So raise the number with `npm run bump:app` whenever the plugin changes.
 - Each package has its own lockfile. Never hoist, because the official build script scans the app's own `node_modules`.
 
 ## Where the project is
 
-Phases 0 to 2 are done, and the Gate 1 results are in `docs/gate-1.md`. Phase 3 is done: the owner confirmed it on the Nomad, see `docs/gate-2.md`. Phase 4 (Check, the letter reader and the letter sheet) and Phase 5 (downloads) ran on the Nomad as versionCode 4, and the owner said that it works well. They did not answer the single questions of Gate 3 and Phase 5, so those are still open: see `docs/gate-3.md`. versionCode 5 adds what the owner asked for next (text size, folder for notes, moving notes, calendar, filter, tags, whole words in rebus squares, new versions from GitHub). versionCode 6 makes the letter sheet say which letters it left out. versionCode 7 adds archiving and deleting puzzles, notes on an SD card, and two more download sites. versionCode 8 gets older puzzles from the archives of the sites, adds two collections, and finds puzzle files in every folder a plugin may read, on SD cards and in `.zip` files. **The owner has not confirmed anything of versionCode 5, 6, 7 or 8 on the Nomad yet.** The rest of Phase 6 is not started.
+versionCode 8 is the newest release. The table at the top of `PLAN.md` has the state of each phase.
+
+- **Confirmed on the Nomad, step by step:** printing, writing and reopening notes (Gates 1 and 2, `docs/gate-1.md` and `docs/gate-2.md`).
+- **"Works well", in the owner's words, but without single answers:** Check, the letter sheet and downloads in versionCode 4, and versionCode 8 as a whole. That confirms no single fact, so the open questions stay in `docs/gate-3.md`. Do not report them as working.
+- **Not started:** revealing answers, solving time and statistics (Phase 6), and the PWA (Phase 7).
+
+What each document is for: `README.md` is the front page, `apps/supernote/README.md` the guide for people who use InkCross, `docs/gate-*.md` what came back from the Nomad. When something visible changes, change the guide too. The release notes are its **First steps** section, taken by its heading in `.github/workflows/build.yml`.
 
 ## What we know, and how well
 
 This is section 3 of `PLAN.md`. Change it there.
 
 <!-- copy:facts -->
-**SDK** = read in the SDK or template source. **DOC** = official docs. **FIELD** = reported by other plugin authors on real devices. **GATE 1** = measured on the owner's Nomad on 27 December 2026, see `docs/gate-1.md`. **GATE 2** = confirmed there the same day with the app itself, see `docs/gate-2.md`. What the owner said about build 4 is in `docs/gate-3.md`. **ASSUMED** = must be tested.
+**SDK** = read in the SDK or template source. **DOC** = official docs. **FIELD** = reported by other plugin authors on real devices. **GATE 1** = measured on the owner's Nomad on 27 December 2026, see `docs/gate-1.md`. **GATE 2** = confirmed there the same day with the app itself, see `docs/gate-2.md`. What the owner said about versionCode 4 and 8 is in `docs/gate-3.md`: that they work well, without answers to the single questions. **ASSUMED** = must be tested.
 
 | # | Fact | Basis | What it means |
 |---|---|---|---|
@@ -127,5 +134,5 @@ This is section 3 of `PLAN.md`. Change it there.
 | 58 | A file cannot be renamed from the tablet's storage to a card, because they are two file systems. | DOC (Android) | InkCross moves notes only within one storage. The owner moves the others in the tablet's file list, and InkCross finds them by their code. |
 | 59 | A rename inside the shared folders works with only the read and write permissions. The spike saved its report that way. Whether `plugin.permission.FILE:DELETE` is ever needed for a move is not documented. | GATE 1 for `Document` | InkCross does not ask for it, and deletes nothing. |
 | 60 | The six shared folders and SD cards are all a plugin may read. `Download` and other folders outside them are not covered by any permission. | DOC (fact 12, fact 55) | **Add my files** looks in all of them. A file anywhere else has to be moved into one. |
-| 61 | Looking through all of those folders, up to 12 levels deep, takes little time on a full tablet or card. Listing has a limit of one minute for each. | ASSUMED | The first **Add my files** is the test. |
+| 61 | Looking through all of those folders, up to 12 levels deep, takes little time on a full tablet or card. Listing has a limit of one minute for each. | ASSUMED | The owner had no complaint about versionCode 8, and nobody has timed it. |
 <!-- /copy:facts -->

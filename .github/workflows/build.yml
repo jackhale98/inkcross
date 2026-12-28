@@ -90,7 +90,7 @@ jobs:
           fi
           {
             echo "Download \`InkCross.snplg\` below. Nothing else is needed on the tablet."
-            awk '/^## /{on = ($0 == "## Steps for the owner"); next} on' apps/supernote/README.md
+            awk '/^## /{on = ($0 == "## First steps"); next} on' apps/supernote/README.md
             echo "SHA-256: \`$(sha256sum out/InkCross.snplg | cut -d' ' -f1)\`"
           } > notes.md
           gh release create "$tag" out/InkCross.snplg \
