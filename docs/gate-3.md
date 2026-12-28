@@ -12,7 +12,12 @@ InkCross 0.1.0, versionCode 4, on 27 December 2026.
 - To solve rebus puzzles.
 - To be kept up to date through the repository.
 
-All of it is in versionCode 5. Nothing of versionCode 5 has run on the Nomad yet.
+All of it is in versionCode 5. The owner has not reported on versionCode 5 yet.
+
+## What came back after that
+
+- **The letter sheet said that three letters did not work, but only two squares had a "?".** The message had two counts: letters read wrong, and letters left out. Only the second kind was marked. A letter read wrong with doubt was learned anyway, and nothing said so. Replaying the owner's second alphabet from Gate 1 gives the same picture: C, D and U read wrong, and only C and D marked. That this is what happened on the owner's sheet is likely, not certain.
+  From versionCode 6 the message has one count, names each letter that was left out and what it looks like, and the square gets a thick frame. The other count is in the report.
 
 ## Still open from versionCode 4
 

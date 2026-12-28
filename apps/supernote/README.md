@@ -7,7 +7,7 @@ A library of crossword files on the tablet. Each puzzle is printed into a note o
 1. Copy `InkCross.snplg` to the Nomad's `MyStyle` folder.
 2. On the Nomad, open **Settings → Apps → Plugins → Add Plugin** and select InkCross. If you had an earlier build, restart the tablet.
 3. Open any note, tap **InkCross** in the toolbar and then **Teach it**. The letter sheet opens. Choose **Always allow** if the tablet asks.
-4. Write the alphabet in the squares, once or up to three times. Tap **Check** in the toolbar.
+4. Write the alphabet in the squares, once or up to three times. Tap **Check** in the toolbar. If a letter looks like another one, InkCross says which, and puts a thick frame around its square. Rewrite it and check again, or leave it if InkCross says that it knows every letter.
 5. Tap **InkCross**, then **Sites**, and turn on the sites you want. Tap **Get today’s puzzles**, and choose **Always allow** when the tablet asks about the internet. For puzzle files of your own, copy them to `INBOX` or `Document/Crosswords` and tap **Add my files**.
 6. Tap a puzzle. Its note opens with the grid and the clues printed in it.
 7. Solve. Tap **Check** whenever you like, on the page with the grid, and keep the pen up until the result appears. A triangle means wrong, and a "?" means InkCross could not read the letter.

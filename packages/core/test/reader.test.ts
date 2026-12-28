@@ -189,6 +189,14 @@ describe('the letter sheet', () => {
   });
 });
 
+test('the frame on the letter sheet runs just inside all four lines', () => {
+  const grid = { page: 0, originX: 45, originY: 140, cell: 101, rows: 6, cols: 13 };
+  const path = markPath('rewrite', grid, 14);
+  const [xs, ys] = [path.map(p => p.x), path.map(p => p.y)];
+  expect([Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]).toEqual([45 + 101 + 4, 45 + 202 - 4, 140 + 101 + 4, 140 + 202 - 4]);
+  expect(path.every(p => Number.isInteger(p.x) && Number.isInteger(p.y))).toBe(true);
+});
+
 test('marks are whole numbers inside the corner of their square', () => {
   const grid = { page: 0, originX: 32, originY: 146, cell: 62, rows: 15, cols: 15 };
   for (const mark of ['wrong', 'unsure'] as const) {

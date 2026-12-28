@@ -59,6 +59,8 @@ interface Ending {
 const NOT_OURS = 'This note has no InkCross puzzle in it. Nothing was changed.';
 const CHANGED = 'You wrote or turned the page while InkCross was checking, so it marked nothing. Tap Check again.';
 const IN_THE_WAY = 'There is writing on the layer called InkCross, which is for its marks. Move that writing to the main layer and tap Check again. Nothing was changed.';
+/** Naming more letters than this makes the message too long for the tablet's box. */
+const MOST_NAMED = 6;
 /** With fewer letters known, the sheet is worth mentioning. */
 const FEW_LETTERS = 20;
 
@@ -69,6 +71,13 @@ const readWithKotlin = async (letters: InkStroke[][]) => {
 };
 
 const plural = (n: number, one: string, many: string) => (n === 1 ? `1 ${one}` : `${n} ${many}`);
+
+/** "C", or "C in the second alphabet" when the letter was written more than once. */
+function nameOnSheet(cell: number, written: {cell: number; letter: string}[]): string {
+  const letter = sheetLetter(cell);
+  const often = written.filter(w => w.letter === letter).length > 1;
+  return often ? `${letter} in the ${['first', 'second', 'third'][Math.floor(cell / 26)]} alphabet` : letter;
+}
 
 /** The middle of the square, so that a loose lasso does not take in its neighbours. */
 function within(box: Box, grid: GridGeometry, cell: number): boolean {
@@ -251,18 +260,27 @@ export class Checker {
     // Sure to be another letter, although the owner's other samples of it had their say.
     const odd = written.filter((w, i) => ![null, w.letter].includes(settle(proof[i])));
     const good = written.filter(w => !odd.includes(w));
-    const right = written.filter((w, i) => proof[i]!.candidates[0]?.letter === w.letter).length;
     const missing = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'].filter(l => !good.some(g => g.letter === l));
+    // For the report only. It also counts letters that were read with doubt, and those are learned all the same.
+    const right = written.filter((w, i) => proof[i]!.candidates[0]?.letter === w.letter).length;
+    await note(`the sheet has ${written.length} letters, ${right} read right by the others, ${odd.length} left out`);
+
     const parts = [`InkCross learned ${plural(good.length, 'letter', 'letters')} from your writing.`];
-    parts.push(`Tested one by one against the others, it reads ${right} of ${written.length} right.`);
     if (odd.length) {
-      parts.push(`${plural(odd.length, 'square looks', 'squares look')} like a different letter and ${odd.length === 1 ? 'was' : 'were'} left out. Look for the "?".`);
+      const one = odd.length === 1;
+      parts.push(`It left out ${one ? 'one that looks' : `${odd.length} that look`} like another letter.`);
+      if (odd.length <= MOST_NAMED) {
+        parts.push(`${odd.map(o => `${nameOnSheet(o.cell, written)} looks like ${settle(proof[written.indexOf(o)])}`).join(', ')}.`);
+      }
+      parts.push(`${one ? 'Its square has' : 'Their squares have'} a thick frame.`);
     }
     if (missing.length && missing.length < 26) {
-      parts.push(`Not learned yet: ${missing.join(', ')}.`);
+      parts.push(`Not learned yet: ${missing.join(', ')}. Write ${missing.length === 1 ? 'it' : 'them'} and tap Check again.`);
+    } else if (odd.length && !missing.length) {
+      parts.push('You can leave it at that, because InkCross knows every letter from your other squares.');
     }
     return {
-      marks: new Map(odd.map(o => [o.cell, 'unsure'])),
+      marks: new Map(odd.map(o => [o.cell, 'rewrite'])),
       message: parts.join(' '),
       keep: () => {
         const at = this.now().toISOString();

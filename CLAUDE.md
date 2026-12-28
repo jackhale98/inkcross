@@ -56,7 +56,7 @@ npx @react-native-community/cli init spike \
 
 ## Where the project is
 
-Phases 0 to 2 are done, and the Gate 1 results are in `docs/gate-1.md`. Phase 3 is done: the owner confirmed it on the Nomad, see `docs/gate-2.md`. Phase 4 (Check, the letter reader and the letter sheet) and Phase 5 (downloads) ran on the Nomad as versionCode 4, and the owner said that it works well. They did not answer the single questions of Gate 3 and Phase 5, so those are still open: see `docs/gate-3.md`. versionCode 5 adds what the owner asked for next (text size, folder for notes, moving notes, calendar, filter, tags, whole words in rebus squares, new versions from GitHub). **Nothing of versionCode 5 has run on the Nomad yet.** The rest of Phase 6 is not started.
+Phases 0 to 2 are done, and the Gate 1 results are in `docs/gate-1.md`. Phase 3 is done: the owner confirmed it on the Nomad, see `docs/gate-2.md`. Phase 4 (Check, the letter reader and the letter sheet) and Phase 5 (downloads) ran on the Nomad as versionCode 4, and the owner said that it works well. They did not answer the single questions of Gate 3 and Phase 5, so those are still open: see `docs/gate-3.md`. versionCode 5 adds what the owner asked for next (text size, folder for notes, moving notes, calendar, filter, tags, whole words in rebus squares, new versions from GitHub). versionCode 6 makes the letter sheet say which letters it left out. **The owner has not confirmed anything of versionCode 5 or 6 on the Nomad yet.** The rest of Phase 6 is not started.
 
 ## What we know, and how well
 

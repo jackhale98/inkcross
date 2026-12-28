@@ -491,7 +491,7 @@ Build in this order and measure each on the owner's own writing:
   | The other two grids | 73 of 75 | 3 | 2 |
 
 - **So one target is not met on the owner's own ink.** 97% read right is met. "Fewer than 1 in 100 confidently wrong" is met on the 60 writers but not here, with 2 in 75. One is a C with a sharp corner that a person would read as an L. The other is a D read as a B. 75 letters are too few to tune on, so Gate 3 decides: count the triangles on squares that were right.
-- **Teaching is for everyone, at the owner's request.** InkCross prints a letter sheet into a note, and Check on that note learns from it. Slips are marked and left out. Letters confirmed in puzzles teach it too. The tablet does not train the network: it only keeps samples and compares.
+- **Teaching is for everyone, at the owner's request.** InkCross prints a letter sheet into a note, and Check on that note learns from it. Slips are framed, named in the message and left out. Letters confirmed in puzzles teach it too. The tablet does not train the network: it only keeps samples and compares.
 - **Step 4, the second opinion of `recognizeElements`, is left out for now.** That reader knows words. It would turn a wrong letter into the right one whenever that makes a word, which is what honest checking forbids. It would also cost half a second a word. Look at it again only if Gate 3 shows too many "?".
 
 **Honest checking (hard rule):** never pass the solution to the recogniser, and never use it to break ties. That would mark wrong answers right. When unsure, show a small "?" and let the user confirm the letter in the plugin view. Confirmed letters become calibration samples.

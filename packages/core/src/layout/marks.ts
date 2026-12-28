@@ -1,7 +1,8 @@
-/** The marks that Check leaves in the corner of a square, each as one line with no lifting of the pen. */
+/** The marks that Check leaves on a square, each as one line with no lifting of the pen. */
 import { cellBox, type GridGeometry } from './drawList';
 
-export type Mark = 'wrong' | 'unsure';
+/** `rewrite` is for the letter sheet, where a frame cannot hide behind the letter. */
+export type Mark = 'wrong' | 'unsure' | 'rewrite';
 
 export interface MarkPoint {
   x: number;
@@ -10,7 +11,7 @@ export interface MarkPoint {
 
 /** Whole pixels, because the tablet's geometry takes nothing else. */
 export function markPath(mark: Mark, g: GridGeometry, cell: number): MarkPoint[] {
-  return mark === 'wrong' ? triangle(g, cell) : question(g, cell);
+  return { wrong: triangle, unsure: question, rewrite: frame }[mark](g, cell);
 }
 
 /** Wound inwards, so that it looks solid. */
@@ -28,6 +29,18 @@ function triangle(g: GridGeometry, cell: number): MarkPoint[] {
     add(right - side + inset * 2.4, top + inset);
   }
   return points;
+}
+
+/** Twice around, just inside the lines. */
+function frame(g: GridGeometry, cell: number): MarkPoint[] {
+  const { left, top, right, bottom } = cellBox(g, cell);
+  return [4, 6].flatMap(d => [
+    { x: left + d, y: top + d },
+    { x: right - d, y: top + d },
+    { x: right - d, y: bottom - d },
+    { x: left + d, y: bottom - d },
+    { x: left + d, y: top + d },
+  ]);
 }
 
 const QUESTION = [[0, 0.25], [0.08, 0.1], [0.3, 0], [0.5, 0.08], [0.6, 0.25], [0.5, 0.42], [0.3, 0.55], [0.3, 0.75]] as const;

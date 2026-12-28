@@ -405,7 +405,7 @@ test('a filled letter sheet teaches InkCross, and checking it again starts the s
   expect(s.tablet.boxes[0]).toMatch(/^The sheet is still empty/);
   s.write(s.all);
   await s.checker.check();
-  expect(s.tablet.boxes[1]).toMatch(/^InkCross learned 2[4-6] letters from your writing\. Tested one by one against the others, it reads 2[4-6] of 26 right\./);
+  expect(s.tablet.boxes[1]).toMatch(/^InkCross learned 2[4-6] letters from your writing\./);
   expect(s.app.letters.count).toBeGreaterThan(23);
   s.write(s.all.map(c => c + 26));
   await s.checker.check();
@@ -416,13 +416,50 @@ test('a filled letter sheet teaches InkCross, and checking it again starts the s
   expect(s.tablet.under(`${STORAGE}/Note/Crosswords`).filter(p => p.includes('sheet'))).toHaveLength(1);
 });
 
-test('a letter in the wrong square of the sheet is marked and not learned', async () => {
+test('a letter in the wrong square of the sheet is named, framed and not learned', async () => {
   const s = await sheet();
   s.write(s.all, c => (c === 4 ? 'W' : String.fromCharCode(65 + c)));
   await s.checker.check();
-  expect(s.tablet.boxes[0]).toMatch(/1 square looks like a different letter and was left out\. Look for the "\?"\. Not learned yet: E\./);
-  expect(s.tablet.marks()).toHaveLength(1);
+  expect(s.tablet.boxes[0]).toBe(
+    'InkCross learned 25 letters from your writing. It left out one that looks like another letter. E looks like W. ' +
+      'Its square has a thick frame. Not learned yet: E. Write it and tap Check again.',
+  );
+  // The frame goes around the square, where no letter can hide it.
+  const box = cellBox(s.sheetGrid, 4);
+  const xs = s.tablet.marks().map(m => m.geometry!.points.map(p => p.x));
+  expect(xs).toHaveLength(1);
+  expect([Math.min(...xs[0]!) - box.left, box.right - Math.max(...xs[0]!)]).toEqual([4, 4]);
   expect(s.app.letters.known.samples.some(l => l.letter === 'E')).toBe(false);
+});
+
+test('every letter that is left out has a mark, is named with its alphabet, and need not be written again', async () => {
+  const s = await sheet();
+  const slips = new Map([[4, 'W'], [26 + 14, 'L']]);
+  s.write([...Array(52).keys()], c => slips.get(c) ?? String.fromCharCode(65 + (c % 26)));
+  await s.checker.check();
+  const [said] = s.tablet.boxes;
+  expect(said).toContain('InkCross learned 50 letters from your writing. It left out 2 that look like another letter.');
+  expect(said).toContain('E in the first alphabet looks like W, O in the second alphabet looks like L.');
+  expect(said).toContain('You can leave it at that');
+  expect(s.tablet.marks()).toHaveLength(2);
+  expect(s.app.letters.known.samples).toHaveLength(50);
+});
+
+test('the message has one count only, also when a letter is read with doubt', async () => {
+  const s = await sheet();
+  s.write(s.all);
+  // Read as something else, but without being sure of it.
+  const {LetterReader}: typeof import('@inkcross/core') = require('@inkcross/core');
+  const proof = LetterReader.prototype.proof;
+  jest.spyOn(LetterReader.prototype, 'proof').mockImplementation(async function (this: InstanceType<typeof LetterReader>, samples) {
+    const out = await proof.call(this, samples);
+    out[20] = {candidates: [{letter: 'V', confidence: 0.6}, {letter: 'U', confidence: 0.3}]};
+    return out;
+  });
+  await s.checker.check();
+  expect(s.tablet.boxes).toEqual(['InkCross learned 26 letters from your writing.']);
+  expect(s.tablet.marks()).toHaveLength(0);
+  jest.restoreAllMocks();
 });
 
 test('letters survive a fresh install, and can be forgotten for good', async () => {
