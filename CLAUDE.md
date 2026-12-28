@@ -57,7 +57,7 @@ npx @react-native-community/cli init spike \
 
 ## Where the project is
 
-versionCode 8 is the newest release. The table at the top of `PLAN.md` has the state of each phase.
+versionCode 9 is the newest release. The table at the top of `PLAN.md` has the state of each phase.
 
 - **Confirmed on the Nomad, step by step:** printing, writing and reopening notes (Gates 1 and 2, `docs/gate-1.md` and `docs/gate-2.md`).
 - **"Works well", in the owner's words, but without single answers:** Check, the letter sheet and downloads in versionCode 4, and versionCode 8 as a whole. That confirms no single fact, so the open questions stay in `docs/gate-3.md`. Do not report them as working.
@@ -133,6 +133,6 @@ This is section 3 of `PLAN.md`. Change it there.
 | 57 | `createNote`, `openFile`, Check and the letter sheet work with a note on an SD card. The docs only ask for a "note file path". The tablet's own change log says that notes keep working on a card. | ASSUMED | The first print to a card is the test. |
 | 58 | A file cannot be renamed from the tablet's storage to a card, because they are two file systems. | DOC (Android) | InkCross moves notes only within one storage. The owner moves the others in the tablet's file list, and InkCross finds them by their code. |
 | 59 | A rename inside the shared folders works with only the read and write permissions. The spike saved its report that way. Whether `plugin.permission.FILE:DELETE` is ever needed for a move is not documented. | GATE 1 for `Document` | InkCross does not ask for it, and deletes nothing. |
-| 60 | The six shared folders and SD cards are all a plugin may read. `Download` and other folders outside them are not covered by any permission. | DOC (fact 12, fact 55) | **Add my files** looks in all of them. A file anywhere else has to be moved into one. |
-| 61 | Looking through all of those folders, up to 12 levels deep, takes little time on a full tablet or card. Listing has a limit of one minute for each. | ASSUMED | The owner had no complaint about versionCode 8, and nobody has timed it. |
+| 60 | The six shared folders and SD cards are all a plugin may read. `Download` and other folders outside them are not covered by any permission. | DOC (fact 12, fact 55) | **Add my files** shows these and nothing else. A file anywhere else has to be moved into one. |
+| 61 | Looking through all of those folders with **Look everywhere**, up to 12 levels deep, takes little time on a full tablet or card. Listing has a limit of one minute for each. | ASSUMED | The owner had no complaint about versionCode 8, and nobody has timed it. |
 <!-- /copy:facts -->

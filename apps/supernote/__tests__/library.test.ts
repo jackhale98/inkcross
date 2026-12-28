@@ -71,7 +71,7 @@ test('puzzle files are found, read once and left alone', async () => {
 
 test('no files, too large files and refused permission are explained', async () => {
   const none = await withPuzzles({});
-  expect(none.said).toEqual(['No puzzle files found. Copy .puz or .ipuz files, or a .zip with them, to any folder of the tablet, such as INBOX.']);
+  expect(none.said).toEqual(['No puzzle files found. Copy .puz or .ipuz files, or a .zip with them, to a folder of the tablet, such as INBOX.']);
   none.tablet.put(`${DOCS}/huge.puz`, 'A'.repeat(8_000_000));
   expect((await none.app.addPuzzles())[1]).toMatch(/huge\.puz: .*larger than 5 MB/);
   const refused = await withPuzzles({refusePermission: true}, 'nine.puz');
@@ -491,7 +491,7 @@ describe('puzzle files anywhere', () => {
     expect(app.newFiles).toEqual([]);
     put(`${STORAGE}/INBOX`, 3000, 230);
     expect(await app.addPuzzles()).toEqual([]);
-    expect(await app.addPuzzles(undefined, {all: true})).toEqual(['Added 200 puzzles. There are 30 more. Tap Add my files again.']);
+    expect(await app.addPuzzles(undefined, {all: true})).toEqual(['Added 200 puzzles. There are 30 more. To add them, look everywhere again.']);
   });
 
   test('that cannot be read are mentioned once, and again when they change', async () => {
@@ -505,6 +505,56 @@ describe('puzzle files anywhere', () => {
     expect(await later.addPuzzles()).toEqual(['No new puzzles. 1 file could not be read earlier, and has not changed.']);
     tablet.putPuzzle(`${STORAGE}/INBOX/a.jpz`, fixture('nine.puz'));
     expect(await later.addPuzzles()).toEqual(['Added 1 puzzle.']);
+  });
+});
+
+describe('the list of puzzle files', () => {
+  const x = Buffer.from('not read here');
+
+  test('never leads out of the places that a plugin may read', async () => {
+    const tablet = new FakeTablet();
+    tablet.putPuzzle(`${STORAGE}/Download/a.puz`, x);
+    tablet.putPuzzle(`${STORAGE}/INBOX/a.puz`, x);
+    const app = load(tablet);
+    await app.start();
+    for (const path of [`${STORAGE}/Download`, STORAGE, '/storage/9999-0000', PRIVATE, `${STORAGE}/INBOXES`, `${STORAGE}/INBOX/gone`, '']) {
+      expect((await app.look(path)).shelf).toMatchObject({path: '', files: [], folders: [{name: 'INBOX'}, {name: 'Note'}]});
+    }
+    expect((await app.look()).shelf).toMatchObject({path: `${STORAGE}/INBOX`, up: '', files: [{name: 'a.puz'}]});
+  });
+
+  test('opens a folder whose name ends like a .zip, and sorts without looking at capitals', async () => {
+    const tablet = new FakeTablet();
+    ['b.puz', 'A.puz', 'c.puz', 'Old.zip/z.puz', 'new.zip!/n.puz'].forEach(p => tablet.putPuzzle(`${STORAGE}/INBOX/${p}`, x));
+    const app = load(tablet);
+    await app.start();
+    const {shelf} = await app.look();
+    expect(shelf!.files.map(f => f.name)).toEqual(['A.puz', 'b.puz', 'c.puz']);
+    expect(shelf!.folders).toEqual([{path: `${STORAGE}/INBOX/new.zip`, name: 'new.zip', files: 1}, {path: `${STORAGE}/INBOX/Old.zip`, name: 'Old.zip'}]);
+    expect((await app.look(`${STORAGE}/INBOX/Old.zip`)).shelf).toMatchObject({up: `${STORAGE}/INBOX`, files: [{name: 'z.puz'}]});
+    expect((await app.look(`${STORAGE}/INBOX/new.zip`)).shelf).toMatchObject({up: `${STORAGE}/INBOX`, files: [{name: 'n.puz'}]});
+  });
+
+  test('only opens what is picked, and looks through nothing for it', async () => {
+    const tablet = new FakeTablet();
+    ['nine.puz', 'five.puz'].forEach(n => tablet.putPuzzle(`${STORAGE}/INBOX/${n}`, fixture(n)));
+    const app = load(tablet);
+    await app.start();
+    const {shelf} = await app.look();
+    const [list, read] = [jest.spyOn(tablet.native, 'listFiles'), jest.spyOn(tablet.native, 'readFile')];
+    expect(await app.addPicked(shelf!.files.slice(0, 1), true)).toEqual(['Added “Tiny One”.']);
+    expect(list).not.toHaveBeenCalled();
+    expect(read.mock.calls.map(c => c[0])).toEqual([`${STORAGE}/INBOX/five.puz`]);
+    expect(await app.addPicked(shelf!.files.slice(0, 1), true)).toEqual(['“Tiny One” is in your library already.']);
+    // Looking everywhere knows about it too.
+    expect(await app.addPuzzles()).toEqual(['Added 1 puzzle.']);
+  });
+
+  test('knows files that an earlier build read only as read', async () => {
+    const {statesOf} = require('../src/library/picker') as typeof import('../src/library/picker');
+    const file = {path: '/a', name: 'a', size: 1, modified: 2};
+    const with_ = (seen: object, removed: string[] = []) => statesOf({schema: 1, entries: [], removed, seen: {'/a': {size: 1, modified: 2, ...seen}}}, [file]).get('/a');
+    expect([with_({}), with_({failed: true}), with_({id: 'x'}, ['x']), with_({id: 'x'}), with_({size: 3}), with_({modified: 3})]).toEqual(['read', 'failed', 'deleted', 'new', 'new', 'new']);
   });
 });
 
@@ -591,7 +641,7 @@ describe('a puzzle that is put away', () => {
     tablet.putPuzzle(`${DOCS}/fifteen.puz`, fixture('fifteen.puz'));
     expect(await app.addPuzzles()).toEqual(['Added 1 puzzle.', '1 puzzle in your folders is one that you deleted from InkCross.']);
     expect(app.deletedFiles).toHaveLength(1);
-    expect(await app.addDeleted()).toEqual(['Added 1 puzzle.']);
+    expect(await app.addDeleted()).toEqual(['Added “Lunch Break”.']);
     expect(app.library).toMatchObject({removed: []});
     expect(app.deletedFiles).toEqual([]);
     expect(await app.open(id)).toEqual({kind: 'opened'});

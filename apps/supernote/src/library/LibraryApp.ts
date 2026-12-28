@@ -30,9 +30,10 @@ import {nativeModule, type Card, type FoundFile} from '../host/native';
 import type {NoteHost} from '../host/NoteHost';
 import {cards, isOut} from './cards';
 import {Downloads, NEEDS_INTERNET} from './Downloads';
-import {importFiles, importMessage, readPuzzleFile, type NewFiles, type Which} from './importer';
+import {importFiles, importMessage, pickedMessage, readPuzzleFile, type NewFiles, type Which} from './importer';
 import {Letters} from './letters';
-import {cardOf, COPY, isIn, notesIn, REPORT, rootOf, shown, type Place} from './paths';
+import {cardOf, COPY, folderOf, INBOX, isIn, notesIn, REPORT, rootOf, shown, type Place} from './paths';
+import {lookIn, type Shelf} from './picker';
 import {Preferences} from './Preferences';
 import {freeNote, Printer, SmallSquares} from './printer';
 import {SAMPLES} from './samples';
@@ -68,8 +69,8 @@ export class LibraryApp {
   private prefs: Preferences | null = null;
   readonly updates: Updates;
   private dir = '';
-  /** Files with puzzles that the owner deleted, from the last `addPuzzles`. For `addDeleted`. */
-  deletedFiles: string[] = [];
+  /** Files with puzzles that the owner deleted, from the last time that files were added. For `addDeleted`. */
+  deletedFiles: FoundFile[] = [];
   /** Where the last `addPuzzles` found more than it adds without asking. */
   newFiles: NewFiles[] = [];
   /** Set by the screen that is showing, to hear of changes it did not ask for. */
@@ -97,7 +98,12 @@ export class LibraryApp {
   /** Of many new files it adds none, and leaves the choice in `newFiles`. */
   addPuzzles = (progress: (done: number, total: number) => void = () => undefined, which: Which = {}): Promise<string[]> => this.inTurn(() => this.addNow(progress, which));
   /** The owner wants the puzzles in `deletedFiles` after all. */
-  addDeleted = (progress: (done: number, total: number) => void = () => undefined): Promise<string[]> => this.inTurn(() => this.addNow(progress, {again: this.deletedFiles}));
+  addDeleted = (progress: (done: number, total: number) => void = () => undefined): Promise<string[]> => this.inTurn(() => this.addNow(progress, {these: this.deletedFiles, deletedToo: true}));
+  /** What is in a folder or a .zip, for choosing. Without a path: where the owner chose the last time. No shelf when files may not be read. */
+  look = (path?: string): Promise<{lines: string[]; shelf?: Shelf}> => this.inTurn(() => this.lookNow(path));
+  /** Files that the owner picked there. `deletedToo` when they picked this very one. */
+  addPicked = (these: readonly FoundFile[], deletedToo: boolean, progress: (done: number, total: number) => void = () => undefined): Promise<string[]> =>
+    this.inTurn(() => this.addPickedNow(these, deletedToo, progress));
   addSamples = (): Promise<string[]> => this.inTurn(() => this.addSamplesNow());
   /** Opens the puzzle's note, printing it first if there is none. */
   open = (id: string, choices: OpenChoices = {}): Promise<OpenResult> => this.inTurn(() => this.openNow(id, choices));
@@ -301,7 +307,26 @@ export class LibraryApp {
     if (result.added) {
       await this.copyQuietly();
     }
-    return [...back, ...importMessage(result)];
+    return [...back, ...(which.these ? pickedMessage : importMessage)(result)];
+  }
+
+  private async lookNow(path?: string): Promise<{lines: string[]; shelf?: Shelf}> {
+    if (!(await this.host.askToUseFiles())) {
+      return {lines: [NEEDS_FILES]};
+    }
+    if (path !== undefined) {
+      return {lines: [], shelf: await lookIn([path])};
+    }
+    const lines = await this.bringBack();
+    return {lines, shelf: await lookIn([this.settings.from, INBOX])};
+  }
+
+  private async addPickedNow(these: readonly FoundFile[], deletedToo: boolean, progress: (done: number, total: number) => void): Promise<string[]> {
+    const from = these[0] && folderOf(these[0].path);
+    if (from && from !== this.settings.from) {
+      await this.prefs?.set({from});
+    }
+    return this.addNow(progress, {these, deletedToo});
   }
 
   private async keepNow(puzzle: Puzzle, asked: boolean): Promise<boolean> {

@@ -93,7 +93,7 @@ export function Library(props: Props) {
         <Lines
           lines={[
             'Choose the sites that InkCross may download puzzles from.',
-            'Or copy .puz or .ipuz files, or a .zip with them, to any folder of this tablet, such as INBOX. Then tap Add my files.',
+            'Or copy .puz or .ipuz files, or a .zip with them, to a folder of this tablet, such as INBOX. Then tap Add my files.',
           ]}
         />
         <View style={styles.choices}>

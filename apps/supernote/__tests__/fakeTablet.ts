@@ -172,7 +172,7 @@ export class FakeTablet {
     this.notes.set(to, n);
   }
 
-  private exists = (path: string) => this.isIn(path) && (this.files.has(path) || this.notes.has(path) || this.under(path).length > 0);
+  private exists = (path: string) => this.isIn(path) && (this.files.has(path) || this.notes.has(path) || this.under(path).length > 0 || this.under(`${path}!`).length > 0);
   private writeFile(path: string, text: string) {
     if (path.startsWith(STORAGE) && !this.granted) {
       throw new Error('EACCES');
@@ -234,7 +234,7 @@ export class FakeTablet {
         return [];
       }
       return this.under(root)
-        .filter(p => p.slice(root.length + 1).split('/').length <= depth + 1 && endings.some(e => p.toLowerCase().endsWith(e)))
+        .filter(p => p.slice(root.length + 1).replace(/\.zip!\/.*$/i, '.zip').split('/').length <= depth + 1 && endings.some(e => p.toLowerCase().endsWith(e)))
         .slice(0, limit)
         .map(path => {
           const f = this.files.get(path);
@@ -246,7 +246,7 @@ export class FakeTablet {
         return [];
       }
       const inside = this.under(root).map(p => p.slice(root.length + 1).split('/'));
-      return [...new Set(inside.filter(p => p.length > 1).map(p => p[0]!))].filter(n => !n.startsWith('.')).sort().slice(0, limit);
+      return [...new Set(inside.filter(p => p.length > 1).map(p => p[0]!))].filter(n => !n.startsWith('.') && !/\.zip!$/i.test(n)).sort().slice(0, limit);
     },
     downloadTo: async (url: string, headers: Record<string, string>, timeoutMs: number, maxBytes: number, sha256: string, path: string) => {
       const {status, base64} = await this.native.download(url, headers, timeoutMs, maxBytes);

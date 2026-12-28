@@ -1,4 +1,4 @@
-import {addEntry, base64Decode, dateIn, entryOf, findEntry, FormatError, MAX_FILE_BYTES, parsePuzzle, wasRemoved, type Library} from '@inkcross/core';
+import {addEntry, base64Decode, dateIn, entryOf, findEntry, FormatError, MAX_FILE_BYTES, parsePuzzle, wasRemoved, type Library, type LibraryEntry} from '@inkcross/core';
 
 import {errorText} from '../host/errors';
 import {note, step} from '../host/log';
@@ -8,8 +8,9 @@ import {folderOf, puzzlePlaces} from './paths';
 import type {Store} from './store';
 
 /** .jpz files are looked for so that we can say why they cannot be opened. */
-const ENDINGS = ['.puz', '.ipuz', '.jpz'];
-const AT_ONCE = 200;
+export const ENDINGS = ['.puz', '.ipuz', '.jpz'];
+/** The library is saved many times on the way, so a whole archive at once would take too long. */
+export const AT_ONCE = 200;
 const SAVE_EVERY = 20;
 
 /** More new files than this are not added without asking. A card can hold thousands. */
@@ -17,13 +18,15 @@ export const MANY_FILES = 30;
 /** Folders inside folders. */
 const DEPTH = 12;
 
-/** Which of the new files to add. Without any of these: all, unless there are many. */
+/** Which files to add. Without any of these: all new ones in every folder, unless there are many. */
 export interface Which {
   all?: boolean;
-  /** Only the files directly in this one. */
+  /** Only the new files directly in this one. */
   folder?: string;
-  /** Exactly these, also if they were read before. Brings back deleted puzzles. */
-  again?: readonly string[];
+  /** Exactly these, also if they were read before. Nothing else is looked for. */
+  these?: readonly FoundFile[];
+  /** Also puzzles that the owner deleted. */
+  deletedToo?: boolean;
 }
 
 /** A folder or a .zip with new puzzle files in it. */
@@ -38,7 +41,7 @@ export interface ImportResult {
   /** Files holding a puzzle that is in the library already. */
   already: number;
   /** A file for each puzzle that the owner deleted, by the id of the puzzle. They were not added. */
-  deleted: Record<string, string>;
+  deleted: Record<string, FoundFile>;
   failed: {name: string; reason: string}[];
   /** Files that could not be read some other time, and have not changed. */
   failedBefore: number;
@@ -47,6 +50,8 @@ export interface ImportResult {
   /** Where they are, when the owner should choose. Nothing was added yet, or only the folder they chose. */
   choose: NewFiles[];
   found: number;
+  /** The puzzle in the library, when there was only one file to read. */
+  one?: LibraryEntry;
 }
 
 async function findFiles(): Promise<FoundFile[]> {
@@ -76,21 +81,21 @@ export function readPuzzleFile(base64: string, sourceId: string, name: string, a
   return {puzzle, warnings, entry: entryOf(puzzle, addedAt)};
 }
 
-/** Reads puzzle files that are new or have changed. The files themselves are never touched. */
+/** Reads puzzle files that are new or have changed, or the ones that were picked. The files themselves are never touched. */
 export async function importFiles(
   start: Library,
   store: Store,
   now: () => Date,
   progress: (done: number, total: number) => void,
-  {all = false, folder, again}: Which = {},
+  {all = false, folder, these, deletedToo = false}: Which = {},
 ): Promise<ImportResult> {
-  const files = await findFiles();
+  const files = these ?? (await findFiles());
   const seen = (f: FoundFile) => {
     const known = start.seen[f.path];
     return known && known.size === f.size && known.modified === f.modified ? known : undefined;
   };
-  const fresh = files.filter(again ? f => again.includes(f.path) : f => !seen(f));
-  const many = fresh.length > MANY_FILES && !all && !again && folder === undefined;
+  const fresh = these ?? files.filter(f => !seen(f));
+  const many = fresh.length > MANY_FILES && !all && !these && folder === undefined;
   const wanted = many ? [] : folder === undefined ? fresh : fresh.filter(f => folderOf(f.path) === folder);
   const batch = wanted.slice(0, AT_ONCE);
   const result: ImportResult = {
@@ -116,16 +121,20 @@ export async function importFiles(
       if (warnings.length) {
         await note(`a puzzle file was odd: ${warnings.join('; ').slice(0, 300)}`);
       }
-      if (findEntry(library, puzzle.id)) {
+      const known = findEntry(library, puzzle.id);
+      if (known) {
         result.already++;
-      } else if (wasRemoved(library, puzzle.id) && !again) {
-        result.deleted[puzzle.id] = f.path;
+      } else if (wasRemoved(library, puzzle.id) && !deletedToo) {
+        result.deleted[puzzle.id] = f;
       } else {
         await store.savePuzzle(puzzle);
         library = addEntry(library, entry);
         result.added++;
       }
-      library.seen[f.path] = {size: f.size, modified: f.modified};
+      if (batch.length === 1 && !result.deleted[puzzle.id]) {
+        result.one = known ?? entry;
+      }
+      library.seen[f.path] = {size: f.size, modified: f.modified, id: puzzle.id};
     } catch (e) {
       const known = e instanceof FormatError;
       if (known) {
@@ -151,13 +160,14 @@ const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? on
 export function importMessage(r: ImportResult): string[] {
   const lines: string[] = [];
   const deleted = Object.keys(r.deleted).length;
+  const left = r.left && !r.choose.length ? ` There are ${r.left} more. To add them, look everywhere again.` : '';
   if (r.choose.length && !r.added && !r.already && !deleted && !r.failed.length) {
     return lines;
   }
   if (r.added) {
-    lines.push(`Added ${count(r.added, 'puzzle')}.${r.left && !r.choose.length ? ` There are ${r.left} more. Tap Add my files again.` : ''}`);
+    lines.push(`Added ${count(r.added, 'puzzle')}.${left}`);
   } else if (r.found === 0) {
-    lines.push('No puzzle files found. Copy .puz or .ipuz files, or a .zip with them, to any folder of the tablet, such as INBOX.');
+    lines.push('No puzzle files found. Copy .puz or .ipuz files, or a .zip with them, to a folder of the tablet, such as INBOX.');
   } else if (r.failed.length === 0 && !deleted) {
     lines.push(
       r.failedBefore
@@ -165,6 +175,25 @@ export function importMessage(r: ImportResult): string[] {
         : 'No new puzzles. Everything in your folders is already here.',
     );
   }
+  return [...lines, ...notAdded(r)];
+}
+
+/** The same for files that the owner picked. */
+export function pickedMessage(r: ImportResult): string[] {
+  if (r.one) {
+    return [r.added ? `Added “${r.one.title}”.` : `“${r.one.title}” is ${r.one.archived ? 'in your archive' : 'in your library'} already.`];
+  }
+  const parts = [
+    r.added ? `Added ${count(r.added, 'puzzle')}.` : '',
+    r.already ? `${count(r.already, 'puzzle')} ${r.already === 1 ? 'was' : 'were'} in your library already.` : '',
+    r.left ? `There are ${r.left} more.` : '',
+  ].filter(Boolean);
+  return [...(parts.length ? [parts.join(' ')] : []), ...notAdded(r)];
+}
+
+function notAdded(r: ImportResult): string[] {
+  const lines: string[] = [];
+  const deleted = Object.keys(r.deleted).length;
   if (deleted) {
     lines.push(`${count(deleted, 'puzzle')} in your folders ${deleted === 1 ? 'is one' : 'are some'} that you deleted from InkCross.`);
   }

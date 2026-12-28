@@ -118,6 +118,8 @@ test('settings that make no sense become the usual ones', () => {
   for (const bad of ['{}', '{"text":"huge","folder":"../Document"}', '{"text":3,"folder":7}']) expect(readSettings(bad)).toEqual(defaultSettings());
   expect(readSettings(JSON.stringify({ text: 'small', folder: 'Puzzles', card: '1A2B-3C4D' }))).toEqual({ text: 'small', folder: 'Puzzles', card: '1A2B-3C4D' });
   for (const card of ['', '..', 'emulated', 'self', '1A2B/../emulated', 'a b', '.x', 7]) expect(readSettings(JSON.stringify({ ...defaultSettings(), card }))).toEqual(defaultSettings());
+  for (const from of ['/storage/emulated/0/INBOX', '/storage/1A2B-3C4D/Old/pack.zip']) expect(readSettings(JSON.stringify({ ...defaultSettings(), from }))).toEqual({ ...defaultSettings(), from });
+  for (const from of ['', 'INBOX', '/data/x', '/storage/emulated/0/../x', '/storage/a//b', '/storage/a/.b', '/storage/a\nb', `/storage/${'x'.repeat(1000)}`, 7]) expect(readSettings(JSON.stringify({ ...defaultSettings(), from }))).toEqual(defaultSettings());
   expect(['1A2B-3C4D', 'f00d_1'].every(soundCard)).toBe(true);
   for (const bad of ['', 'null', '[]', '7']) expect(readSettings(bad)).toBeNull();
 });

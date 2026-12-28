@@ -16,7 +16,7 @@ const of = (...entries: LibraryEntry[]): Library => entries.reduce(addEntry, emp
 
 test('a library comes back exactly as it was saved', () => {
   const library = setNote(of(entryOf(open('fifteen.puz').puzzle, '2026-12-27T10:00:00.000Z'), entry('b', { date: '2026-12-26' })), entry('b').id, note('x'));
-  library.seen['/Document/a.puz'] = { size: 10, modified: 5 };
+  library.seen['/Document/a.puz'] = { size: 10, modified: 5, id: entry('a').id };
   expect(readLibrary(JSON.stringify(library))).toEqual(library);
 });
 

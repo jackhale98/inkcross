@@ -17,7 +17,7 @@ The guide. InkCross keeps a library of crosswords on the tablet, prints each one
 2. On the Nomad, open **Settings → Apps → Plugins → Add Plugin** and select InkCross. After an update, restart the tablet if InkCross asks for it.
 3. Open any note, tap **InkCross** in the toolbar and then **Teach it**. The letter sheet opens. Choose **Always allow** if the tablet asks.
 4. Write the alphabet in the squares, once or up to three times. Tap **Check** in the toolbar. If a letter looks like another one, InkCross says which, and puts a thick frame around its square. Rewrite it and check again, or leave it if InkCross says that it knows every letter.
-5. Tap **InkCross**, then **Sites**, and turn on the sites you want. Tap **Get today’s puzzles**, and choose **Always allow** when the tablet asks about the internet. For puzzle files of your own, copy them to any folder of the tablet, such as `INBOX`, and tap **Add my files**.
+5. Tap **InkCross**, then **Sites**, and turn on the sites you want. Tap **Get today’s puzzles**, and choose **Always allow** when the tablet asks about the internet. For puzzle files of your own, copy them to a folder of the tablet, such as `INBOX`, tap **Add my files** and choose them.
 6. Tap a puzzle. Its note opens with the grid and the clues printed in it.
 7. Solve. Tap **Check** whenever you like, on the page with the grid, and keep the pen up until the result appears. A triangle means wrong, and a "?" means InkCross could not read the letter.
 8. In the message that follows, tap **Go through them** to say what you wrote. InkCross learns from every answer.
@@ -84,9 +84,17 @@ The puzzles belong to the people who made them. They are for your own solving, s
 
 ## Puzzle files of your own
 
-**Add my files** finds `.puz` and `.ipuz` files in `Document`, `EXPORT`, `INBOX`, `MyStyle`, `Note` and `SCREENSHOT`, in every folder inside them, and anywhere on an SD card. It also looks inside `.zip` files, so a pack of puzzles needs no unpacking. Supernote lets a plugin read nothing else, so move files from any other folder into one of these.
+InkCross reads `.puz` and `.ipuz` files, and `.zip` files with those inside. Copy them to `INBOX`, `Document`, `EXPORT`, `MyStyle`, `Note` or `SCREENSHOT`, to any folder inside those, or to an SD card. Supernote lets a plugin read nothing else, so move files from any other folder into one of these.
 
-With more than 30 new files, InkCross shows the folders first. Tap **Add** beside the ones you want, or **Add them all**. It copies the puzzles, and leaves your files as they are.
+1. Tap **Add my files**. The list starts in the folder you used last, or in `INBOX` the first time.
+2. Tap a folder to open it, and **Up** to go back. A `.zip` opens like a folder, so a pack of puzzles needs no unpacking.
+3. Tap a puzzle to add it, or **Add all** for every new one in that folder. For more than 200, tap it again.
+
+The list says which puzzles are in your library or archive already, which ones you deleted, and which files could not be read. A list of more than 40 has a box for part of a name, such as `2025`. **Add all** then adds only what was found.
+
+If you do not remember where your files are, tap **Look everywhere**. It goes through every folder and card, which can take a while, and adds what is new. With more than 30 new files it shows the folders first, so that you can choose.
+
+InkCross copies the puzzles, and leaves your files as they are.
 
 ## Finding a puzzle again
 
@@ -103,7 +111,7 @@ Both are under **Edit**. To do it for many at once, set a **Filter**, for exampl
 - **Archive** takes a puzzle out of the list and the calendar, and keeps everything else. To see it again, tap **Filter** and then **Archived**. **Put back** returns it to the list.
 - **Delete** makes InkCross forget the puzzle, its tags and how far you got. This cannot be undone. Your note and your puzzle file stay, because InkCross never deletes either. It tells you where the note is, so that you can remove it in the tablet's own file list.
 
-A deleted puzzle does not come back by itself. If its file is still in your folders, **Add my files** asks whether you want it again. Typing its address under **Sites** also brings it back.
+A deleted puzzle does not come back by itself. If its file is still in your folders, tap it under **Add my files** to have it again. **Look everywhere** asks first. Typing its address under **Sites** also brings it back.
 
 ## Where your notes go
 
@@ -126,7 +134,7 @@ InkCross also asks once a day by itself, when you get puzzles. It sends nothing 
 | The library | The plugin's private folder: `library/library.json`, and one file for each puzzle in `library/puzzles`. |
 | Your sites | `library/sources.json` in the same place: what you turned on, the addresses you typed, and which puzzles came already. |
 | Your letters | `library/letters.json` in the same place. **More → Forget my letters** removes them, also from the second copy. InkCross sends them nowhere, but a tablet that syncs its `Document` folder takes the second copy along. |
-| Your settings | `library/settings.json` in the same place: the text size and the folder for notes. |
+| Your settings | `library/settings.json` in the same place: the text size, the folder for notes, and where you last chose puzzle files. |
 | New versions | `MyStyle/InkCross-<build>.snplg`. You can delete it once it is installed. |
 | A second copy | `Document/Crosswords/Backup`, laid out the same. It is kept up to date, and read back when the library is new or damaged. |
 

@@ -11,6 +11,8 @@ export interface Settings {
   folder: string;
   /** The name that Android gives to the SD card, such as "1A2B-3C4D". Left out for the tablet's own storage. */
   card?: string;
+  /** The full path of the folder, or the .zip, that puzzle files were last chosen from. */
+  from?: string;
 }
 
 export const defaultSettings = (): Settings => ({ text: 'medium', folder: 'Crosswords' });
@@ -28,6 +30,10 @@ export function soundFolder(folder: string): boolean {
 /** It becomes part of a path, so nothing else will do. "emulated" and "self" are the tablet itself. */
 export const soundCard = (card: string): boolean => /^[0-9A-Za-z][0-9A-Za-z_-]{0,63}$/.test(card) && card !== 'emulated' && card !== 'self';
 
+/** Whether it is a place that a plugin may read is for the app to say. */
+const soundPath = (path: string): boolean =>
+  path.startsWith('/storage/') && path.length <= 1000 && path.slice(1).split('/').every(p => p !== '' && !p.startsWith('.') && ![...p].some(isHidden));
+
 /** A folder name as somebody typed it, or '' when nothing of it can be used. */
 export const cleanFolderName = (text: string): string => cleanName(text, 40);
 
@@ -40,11 +46,12 @@ export function readSettings(text: string): Settings | null {
     return null;
   }
   if (typeof data !== 'object' || data === null || Array.isArray(data)) return null;
-  const { text: size, folder, card } = data as Record<string, unknown>;
+  const { text: size, folder, card, from } = data as Record<string, unknown>;
   const usual = defaultSettings();
   return {
     text: TEXT_SIZES.find(s => s === size) ?? usual.text,
     folder: typeof folder === 'string' && soundFolder(folder) ? folder : usual.folder,
     ...(typeof card === 'string' && soundCard(card) ? { card } : {}),
+    ...(typeof from === 'string' && soundPath(from) ? { from } : {}),
   };
 }

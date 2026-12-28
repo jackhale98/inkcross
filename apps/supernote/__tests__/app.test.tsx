@@ -10,6 +10,11 @@ import {allText, buttons, openApp, press, settle, typed, typeText} from './scree
 
 const fixture = (name: string) => new Uint8Array(readFileSync(join(__dirname, '../../../packages/core/test/fixtures', name)));
 
+const addEverything = async (r: Awaited<ReturnType<typeof openApp>>) => {
+  await press(r, 'Add my files');
+  await press(r, 'Look everywhere');
+};
+
 test('the first screen says what to do, and the samples fill the library', async () => {
   const r = await openApp(new FakeTablet());
   expect(allText(r)).toContain('No puzzles yet');
@@ -63,7 +68,7 @@ test('the list turns pages instead of scrolling', async () => {
     tablet.putPuzzle(`${STORAGE}/INBOX/${n}.ipuz`, ipuz(n));
   }
   const r = await openApp(tablet);
-  await press(r, 'Add my files');
+  await addEverything(r);
   const shown = () => allText(r).filter(t => /^Puzzle \d/.test(t));
   const all = shown();
   expect(all.length).toBeGreaterThan(3);
@@ -90,7 +95,7 @@ test('coming back to the library clears old messages, and the first showing does
   tablet.putPuzzle(`${STORAGE}/INBOX/nine.puz`, fixture('nine.puz'));
   const r = await openApp(tablet);
   const {viewState}: typeof import('../src/screens/shown') = require('../src/screens/shown');
-  await press(r, 'Add my files');
+  await addEverything(r);
   act(() => viewState(2));
   await settle(r);
   expect(allText(r)).toContain('Added 1 puzzle.');
@@ -284,7 +289,7 @@ test('the calendar leads to the puzzles of one day', async () => {
   tablet.putPuzzle(`${STORAGE}/INBOX/daily20251130.ipuz`, ipuz('From its file name'));
   tablet.putPuzzle(`${STORAGE}/INBOX/c.ipuz`, ipuz('Whenever'));
   const r = await openApp(tablet);
-  await press(r, 'Add my files');
+  await addEverything(r);
   await press(r, 'Calendar');
   expect(allText(r)).toEqual(expect.arrayContaining(['December 2026', 'Mon', 'Sun', '31']));
   expect(buttons(r)).toEqual(['Back to your puzzles', 'Close', '242 puzzles', '‹  Year', '‹  Month', 'Without a date (1)']);
@@ -302,7 +307,7 @@ test('the calendar leads to the puzzles of one day', async () => {
   expect(list()).toEqual(['Whenever']);
   // A filter must not hide what was just added.
   tablet.putPuzzle(`${STORAGE}/INBOX/d.ipuz`, ipuz('Whenever', '01/01/2026').subarray(0));
-  await press(r, 'Add my files');
+  await addEverything(r);
   expect(list()).toHaveLength(4);
 });
 
@@ -410,7 +415,7 @@ test('the filter archives and deletes many at once, but never the whole list', a
   const tablet = new FakeTablet();
   ['nine', 'five', 'fifteen'].forEach(n => tablet.putPuzzle(`${STORAGE}/INBOX/${n}.puz`, new Uint8Array(readFileSync(join(__dirname, '../../../packages/core/test/fixtures', `${n}.puz`)))));
   const r = await openApp(tablet);
-  await press(r, 'Add my files');
+  await addEverything(r);
   await press(r, 'Filter');
   expect(buttons(r)).not.toEqual(expect.arrayContaining(['Archive']));
   expect(buttons(r)).not.toEqual(expect.arrayContaining(['Delete']));
@@ -432,12 +437,12 @@ test('the filter archives and deletes many at once, but never the whole list', a
 
   // Their files are still there. A changed one is looked at again, and the owner decides.
   tablet.putPuzzle(`${STORAGE}/INBOX/again.puz`, Buffer.from(tablet.text(`${STORAGE}/INBOX/nine.puz`)!, 'base64'));
-  await press(r, 'Add my files');
+  await addEverything(r);
   expect(buttons(r)).toEqual(['Close', 'Add it again', 'Not now']);
   await press(r, 'Not now');
   expect(allText(r)).toContain('No puzzles yet');
   tablet.putPuzzle(`${STORAGE}/INBOX/once more.puz`, Buffer.from(tablet.text(`${STORAGE}/INBOX/nine.puz`)!, 'base64'));
-  await press(r, 'Add my files');
+  await addEverything(r);
   await press(r, 'Add it again');
   expect(titles(r)).toEqual(['Lunch Break']);
 });
@@ -482,16 +487,174 @@ test('many new files are added folder by folder', async () => {
   const ipuz = (title: string) => Buffer.from(JSON.stringify({version: 'http://ipuz.org/v2', kind: ['http://ipuz.org/crossword#1'], title, dimensions: {width: 2, height: 1}, puzzle: [[1, 0]], clues: {Across: [[1, title]], Down: []}}));
   Array.from({length: 40}, (_, i) => tablet.putPuzzle(`${STORAGE}/Document/${i < 9 ? 'Few' : 'Many.zip!'}/${i}.ipuz`, ipuz(`No. ${i}`)));
   const r = await openApp(tablet);
-  await press(r, 'Add my files');
+  await addEverything(r);
   expect(allText(r)).toEqual(expect.arrayContaining(['40 puzzle files to add', 'Few', '9 puzzle files in Document', 'Many.zip', '31 puzzle files in Document']));
   await press(r, 'Add');
   expect(allText(r)).toEqual(expect.arrayContaining(['31 puzzle files to add', 'Added 9 puzzles.', 'Many.zip']));
   expect(allText(r)).not.toContain('Few');
   await press(r, 'Done');
   expect(allText(r)).toContain('9 puzzles');
-  await press(r, 'Add my files');
+  await addEverything(r);
   await press(r, 'Add them all');
   expect(allText(r)).toEqual(expect.arrayContaining(['Added 31 puzzles.', '40 puzzles']));
+});
+
+describe('choosing puzzle files', () => {
+  const ipuz = (title: string) => Buffer.from(JSON.stringify({version: 'http://ipuz.org/v2', kind: ['http://ipuz.org/crossword#1'], title, dimensions: {width: 2, height: 1}, puzzle: [[1, 0]], clues: {Across: [[1, title]], Down: []}}));
+  const CARD = '/storage/1A2B-3C4D';
+  /** The rows of the list, without the buttons around it. */
+  const rows = (r: Awaited<ReturnType<typeof openApp>>) => buttons(r).filter(b => /›$|Add$|Add again$|Try again$/.test(b) && !/^Next/.test(b));
+
+  test('one by one leaves everything else alone, and the list shows what is here already', async () => {
+    const tablet = new FakeTablet();
+    ['a', 'b', 'c'].forEach(n => tablet.putPuzzle(`${STORAGE}/INBOX/${n}.ipuz`, ipuz(`Title ${n}`)));
+    tablet.putPuzzle(`${STORAGE}/INBOX/bad.jpz`, new Uint8Array(readFileSync(join(__dirname, '../../../packages/core/test/fixtures/other-jpz.jpz'))));
+    tablet.putPuzzle(`${STORAGE}/Document/other.ipuz`, ipuz('Other'));
+    const r = await openApp(tablet);
+    await press(r, 'Add my files');
+    expect(allText(r)).toEqual(expect.arrayContaining(['Choose puzzle files', 'INBOX']));
+    expect(buttons(r)).toEqual(['Back to your puzzles', 'Close', 'Add all 4', 'Up', 'Look everywhere', 'a.ipuzAdd', 'b.ipuzAdd', 'bad.jpzAdd', 'c.ipuzAdd']);
+    tablet.touched = [];
+    await press(r, 'b.ipuzAdd');
+    expect(allText(r)).toEqual(expect.arrayContaining(['Added “Title b”.', 'In your library']));
+    expect(rows(r)).toEqual(['a.ipuzAdd', 'bad.jpzAdd', 'c.ipuzAdd']);
+    // Nothing is left to do with that one.
+    expect(buttons(r).filter(b => b.includes('In your library'))).toEqual([]);
+    await press(r, 'bad.jpzAdd');
+    expect(allText(r).join(' ')).toMatch(/1 file could not be added: bad\.jpz: /);
+    expect(rows(r)).toEqual(['a.ipuzAdd', 'bad.jpzCould not be readTry again', 'c.ipuzAdd']);
+    await press(r, 'Add all 2');
+    expect(allText(r)).toContain('Added 2 puzzles.');
+    expect(rows(r)).toEqual(['bad.jpzCould not be readTry again']);
+    expect(tablet.touched.filter(p => /puz$|jpz$/.test(p))).toEqual([]);
+    await press(r, 'Back to your puzzles');
+    expect(allText(r)).toEqual(expect.arrayContaining(['3 puzzles', 'Title a', 'Title b', 'Title c']));
+    expect(allText(r)).not.toContain('Other');
+  });
+
+  test('goes through folders, cards and .zip files, and begins where it was used last', async () => {
+    const tablet = new FakeTablet();
+    tablet.cards = [{id: '1A2B-3C4D', name: 'Puzzle card'}];
+    tablet.putPuzzle(`${CARD}/Packs/old.ZIP!/2024/a.ipuz`, ipuz('Old a'));
+    tablet.putPuzzle(`${CARD}/Packs/old.ZIP!/2025/a.ipuz`, ipuz('New a'));
+    tablet.putPuzzle(`${CARD}/Packs/one.zip!/x.ipuz`, ipuz('X'));
+    tablet.putPuzzle(`${CARD}/Packs/.hidden/no.ipuz`, ipuz('No'));
+    tablet.putPuzzle(`${STORAGE}/Download/no.ipuz`, ipuz('No'));
+    let r = await openApp(tablet);
+    await press(r, 'Add my files');
+    // There is no INBOX yet, so it begins with every place. Only those that a plugin may read are there.
+    expect(rows(r)).toEqual(['Note›', 'Puzzle card›']);
+    expect(buttons(r)).not.toContain('Up');
+    expect(allText(r).join(' ')).toMatch(/lets InkCross read these places and no others/);
+    await press(r, 'Puzzle card›');
+    expect(allText(r)).toContain('SD card');
+    await press(r, 'Packs›');
+    expect(allText(r)).toContain('SD card/Packs');
+    expect(rows(r)).toEqual(['old.ZIP2 puzzles›', 'one.zip1 puzzle›']);
+    await press(r, 'old.ZIP2 puzzles›');
+    expect(rows(r)).toEqual(['2024/a.ipuzAdd', '2025/a.ipuzAdd']);
+    await press(r, '2025/a.ipuzAdd');
+    expect(allText(r)).toContain('Added “New a”.');
+    await press(r, 'Up');
+    expect(allText(r)).toContain('SD card/Packs');
+    await press(r, 'Up');
+    await press(r, 'Up');
+    expect(rows(r)).toEqual(['Document›', 'Note›', 'Puzzle card›']);
+
+    r = await openApp(tablet);
+    await press(r, 'Add my files');
+    expect(allText(r)).toEqual(expect.arrayContaining(['SD card/Packs/old.ZIP', 'In your library']));
+    // Somebody takes the card out.
+    tablet.cards = [];
+    await press(r, 'Up');
+    expect(rows(r)).toEqual(['Document›', 'Note›']);
+    await press(r, 'Back to your puzzles');
+    tablet.putPuzzle(`${STORAGE}/INBOX/later.ipuz`, ipuz('Later'));
+    await press(r, 'Add my files');
+    expect(rows(r)).toEqual(['later.ipuzAdd']);
+  });
+
+  test('in a long list can start from part of a name', async () => {
+    const tablet = new FakeTablet();
+    Array.from({length: 230}, (_, i) => tablet.putPuzzle(`${STORAGE}/INBOX/Daily ${2000 + i}.ipuz`, ipuz(`No. ${i}`)));
+    const r = await openApp(tablet);
+    await press(r, 'Add my files');
+    expect(buttons(r)).toContain('Add 200 of 230');
+    await press(r, 'Next  ›');
+    const second = rows(r);
+    await press(r, second[0]!);
+    // The same page, for the next one.
+    expect(rows(r)).toEqual(second.slice(1));
+    await typeText(r, 'daily 210');
+    await press(r, 'Find');
+    expect(buttons(r)).toEqual(expect.arrayContaining(['Show all', 'Add all 10', 'Daily 2100.ipuzAdd']));
+    await press(r, 'Add all 10');
+    expect(allText(r)).toContain('Added 10 puzzles.');
+    expect(rows(r)).toEqual([]);
+    await typeText(r, 'zzz');
+    await press(r, 'Find');
+    expect(allText(r)).toContain('Nothing here has “zzz” in its name.');
+    await press(r, 'Show all');
+    await press(r, 'Add 200 of 219');
+    expect(allText(r)).toContain('Added 200 puzzles. There are 19 more.');
+    await press(r, 'Add all 19');
+    expect(allText(r)).toContain('Added 19 puzzles.');
+  });
+
+  test('says which puzzles were deleted or archived, and brings a deleted one back', async () => {
+    const tablet = new FakeTablet();
+    ['a', 'b', 'c'].forEach(n => tablet.putPuzzle(`${STORAGE}/INBOX/${n}.ipuz`, ipuz(`Title ${n}`)));
+    const r = await openApp(tablet);
+    await press(r, 'Add my files');
+    await press(r, 'Add all 3');
+    const {app}: typeof import('../src/app') = require('../src/app');
+    const id = (title: string) => app.library.entries.find(e => e.title === title)!.id;
+    await act(async () => {
+      await app.archive([id('Title a')], true);
+      await app.remove([id('Title b'), id('Title c')]);
+    });
+    await press(r, 'Back to your puzzles');
+    await press(r, 'Add my files');
+    expect(allText(r)).toContain('In your archive');
+    expect(rows(r)).toEqual(['b.ipuzYou deleted this puzzleAdd again', 'c.ipuzYou deleted this puzzleAdd again']);
+    await press(r, /^b\.ipuz/);
+    expect(allText(r)).toEqual(expect.arrayContaining(['Added “Title b”.', 'In your library']));
+    // Copies under other names are new files, so nobody has said yet that the deleted one should come back.
+    ['a', 'b', 'c', 'd'].forEach(n => tablet.putPuzzle(`${STORAGE}/Document/copy ${n}.ipuz`, ipuz(`Title ${n}`)));
+    await press(r, 'Up');
+    await press(r, 'Document›');
+    await press(r, 'Add all 4');
+    expect(allText(r)).toEqual(expect.arrayContaining(['Add a deleted puzzle again?', 'Added 1 puzzle. 2 puzzles were in your library already.']));
+    await press(r, 'Not now');
+    expect(rows(r)).toEqual(['Crosswords›', 'copy c.ipuzYou deleted this puzzleAdd again']);
+    expect(app.library.entries.map(e => e.title).sort()).toEqual(['Title a', 'Title b', 'Title d']);
+    tablet.putPuzzle(`${STORAGE}/Document/more c.ipuz`, ipuz('Title c'));
+    tablet.putPuzzle(`${STORAGE}/Document/more a.ipuz`, ipuz('Title a'));
+    await press(r, 'Up');
+    await press(r, 'Document›');
+    await press(r, 'more a.ipuzAdd');
+    expect(allText(r)).toContain('“Title a” is in your archive already.');
+    await press(r, 'more c.ipuzAdd');
+    expect(allText(r)).toContain('Added “Title c”.');
+    await act(async () => {
+      await app.remove([id('Title c')]);
+    });
+    ['one', 'two'].forEach(n => tablet.putPuzzle(`${STORAGE}/Document/${n}.ipuz`, ipuz(n === 'one' ? 'Title c' : 'Title b')));
+    await press(r, 'Up');
+    await press(r, 'Document›');
+    await press(r, 'Add all 2');
+    await press(r, 'Add it again');
+    expect(allText(r)).toEqual(expect.arrayContaining(['Document', 'Added “Title c”.']));
+  });
+
+  test('needs permission, and says so when there is none', async () => {
+    const tablet = new FakeTablet();
+    tablet.putPuzzle(`${STORAGE}/INBOX/a.ipuz`, ipuz('A'));
+    tablet.how.refusePermission = true;
+    const r = await openApp(tablet);
+    await press(r, 'Add my files');
+    expect(allText(r)).toEqual(expect.arrayContaining(['No puzzles yet', expect.stringMatching(/permission|allow/i)]));
+  });
 });
 
 test('older puzzles of a site come in the number that the owner picks', async () => {

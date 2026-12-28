@@ -12,7 +12,7 @@ Each puzzle is printed into a note of its own. You write in the squares as you w
 
 ## What it does
 
-- **Finds puzzles.** It downloads from seven free sites, with nearly 3,000 older puzzles between them. It also takes `.puz` and `.ipuz` files of your own, from the tablet, an SD card or a `.zip`.
+- **Finds puzzles.** It downloads from seven free sites, with nearly 3,000 older puzzles between them. You can also choose `.puz` and `.ipuz` files of your own, from the tablet, an SD card or a `.zip`.
 - **Prints them.** A weekday puzzle usually fits on one page with all its clues. Large ones take up to three.
 - **Reads your writing.** Check puts a small triangle on a wrong letter, and a "?" where it cannot tell what you wrote. It never looks at the answer to guess your letter.
 - **Learns your hand.** Fill in the letter sheet once, which takes about two minutes. It reads capitals and small letters, and whole words in rebus squares.

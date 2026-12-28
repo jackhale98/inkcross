@@ -5,11 +5,12 @@ import {StyleSheet, View} from 'react-native';
 import config from './PluginConfig.json';
 import {app, checker} from './src/app';
 import {errorText} from './src/host/errors';
-import {nativeModule} from './src/host/native';
+import {nativeModule, type FoundFile} from './src/host/native';
 import {AMOUNTS, type SourceView, type Today} from './src/library/Downloads';
 import type {Which} from './src/library/importer';
 import type {OpenChoices, OpenResult} from './src/library/LibraryApp';
 import {notesIn, shown, type Place} from './src/library/paths';
+import type {Shelf} from './src/library/picker';
 import {Address} from './src/screens/Address';
 import {Calendar} from './src/screens/Calendar';
 import {Edit} from './src/screens/Edit';
@@ -18,6 +19,7 @@ import {describe, FilterScreen} from './src/screens/FilterScreen';
 import {Folder} from './src/screens/Folder';
 import {Library} from './src/screens/Library';
 import {More} from './src/screens/More';
+import {Picker} from './src/screens/Picker';
 import {Review} from './src/screens/Review';
 import {Sources} from './src/screens/Sources';
 import {onShown} from './src/screens/shown';
@@ -41,7 +43,9 @@ type Screen =
   | {at: 'edit'; id: string}
   /** Where new notes go. */
   | {at: 'folder'}
-  /** Which of many new puzzle files to add. */
+  /** Choosing puzzle files in a folder. */
+  | {at: 'pick'; shelf: Shelf; page: number; find: string}
+  /** Which of many new puzzle files to add, after looking everywhere. */
   | {at: 'files'}
   /** `from` is where "Not now" leads, if not to the library. */
   | {at: 'ask'; title: string; text: string | string[]; yes: string; go: () => void; others?: {label: string; go: () => void}[]; from?: Screen};
@@ -54,6 +58,7 @@ const BACK: Partial<Record<Screen['at'], {to: Main; label: string}>> = {
   calendar: {to: 'library', label: 'Back to your puzzles'},
   filter: {to: 'library', label: 'Back to your puzzles'},
   edit: {to: 'library', label: 'Back to your puzzles'},
+  pick: {to: 'library', label: 'Back to your puzzles'},
   address: {to: 'sources', label: 'Back to the sites'},
   folder: {to: 'more', label: 'Back to the settings'},
 };
@@ -77,19 +82,25 @@ export default function App(): React.JSX.Element {
   /** A second tap while something is running does nothing. */
   const running = useRef(false);
 
-  const run = useCallback(async (text: string, work: () => Promise<Screen>) => {
+  /** `patience`: how many milliseconds the screen may stay as it is, so that something quick does not make it flash. */
+  const run = useCallback(async (text: string, work: () => Promise<Screen>, patience = 0) => {
     if (running.current) {
       return;
     }
     running.current = true;
-    setScreen({at: 'busy', text});
+    const busy = () => setScreen({at: 'busy', text});
+    const timer = patience ? setTimeout(busy, patience) : undefined;
     try {
-      await painted();
+      if (!patience) {
+        busy();
+        await painted();
+      }
       setScreen(await work());
     } catch (e) {
       setLines([errorText(e)]);
       setScreen({at: 'library'});
     } finally {
+      clearTimeout(timer);
       running.current = false;
     }
   }, []);
@@ -192,26 +203,55 @@ export default function App(): React.JSX.Element {
     return {at: 'library'};
   };
 
+  /** Asks about files with puzzles that the owner deleted, if there were any, and then goes on to `next`. */
+  const added = (said: string[], next: Screen, after: Screen): Screen => {
+    const n = app.deletedFiles.length;
+    if (!n) {
+      return next;
+    }
+    return {
+      at: 'ask',
+      title: n === 1 ? 'Add a deleted puzzle again?' : 'Add deleted puzzles again?',
+      text: said,
+      yes: n === 1 ? 'Add it again' : `Add all ${n} again`,
+      go: () => {
+        run('Adding them again…', async () => {
+          arrived(await app.addDeleted(counting('Adding')));
+          return after;
+        });
+      },
+      from: next,
+    };
+  };
   const add = (which?: Which) =>
     run('Looking for puzzle files…', async () => {
       const said = await app.addPuzzles(counting('Adding'), which);
-      const n = app.deletedFiles.length;
       const library = arrived(said);
-      const next: Screen = app.newFiles.length ? {at: 'files'} : library;
-      if (!n) {
-        return next;
-      }
-      return {
-        at: 'ask',
-        title: n === 1 ? 'Add a deleted puzzle again?' : 'Add deleted puzzles again?',
-        text: said,
-        yes: n === 1 ? 'Add it again' : `Add all ${n} again`,
-        go: () => {
-          run('Adding them again…', async () => arrived(await app.addDeleted(counting('Adding'))));
-        },
-        from: next,
-      };
+      return added(said, app.newFiles.length ? {at: 'files'} : library, library);
     });
+
+  /** Without a path: where the owner chose files the last time. */
+  const look = (path?: string) =>
+    run(
+      'Opening the folder…',
+      async () => {
+        const {lines: said, shelf} = await app.look(path);
+        setLines(said);
+        return shelf ? {at: 'pick', shelf, page: 0, find: ''} : {at: 'library'};
+      },
+      800,
+    );
+  /** The list stays where it was, so that more can be added. */
+  const addPicked = (files: FoundFile[], one: boolean, from: Screen) =>
+    run(
+      'Adding…',
+      async () => {
+        const said = await app.addPicked(files, one, counting('Adding'));
+        arrived(said);
+        return added(said, from, from);
+      },
+      one ? 800 : 0,
+    );
 
   /** Work on one puzzle, or on every puzzle that a filter finds. */
   const puzzles = (entries: LibraryEntry[]) => (entries.length === 1 ? `“${entries[0]!.title}”` : `${entries.length} puzzles`);
@@ -478,7 +518,7 @@ export default function App(): React.JSX.Element {
           onCalendar={() => show('calendar')}
           onFilter={() => show('filter')}
           onShowAll={() => showPuzzles({})}
-          onAdd={() => add()}
+          onAdd={() => look()}
           onToday={today}
           onSources={() => show('sources')}
           onSamples={tell('Adding three samples…', () => app.addSamples(), 'library')}
@@ -515,6 +555,23 @@ export default function App(): React.JSX.Element {
           onRemove={removeSite}
           onAddress={() => show('address')}
           onToday={app.downloads.anyOn ? today : undefined}
+        />
+      )}
+
+      {screen.at === 'pick' && (
+        <Picker
+          key={screen.shelf.path}
+          shelf={screen.shelf}
+          library={app.library}
+          lines={lines}
+          page={screen.page}
+          find={screen.find}
+          onPage={n => setScreen({...screen, page: n})}
+          onFind={find => setScreen({...screen, find, page: 0})}
+          onOpen={look}
+          onAdd={file => addPicked([file], true, screen)}
+          onAll={files => addPicked(files, false, screen)}
+          onEverywhere={() => add()}
         />
       )}
 

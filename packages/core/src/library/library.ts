@@ -65,6 +65,8 @@ export interface SeenFile {
   modified: number;
   /** It could not be read as a puzzle. A version that reads more kinds of files should look again. */
   failed?: true;
+  /** The puzzle in it. Builds before 9 did not keep this. */
+  id?: string;
 }
 
 export interface Library {
@@ -269,7 +271,7 @@ export function readLibrary(text: string): Library {
   }
   if (isObject(now.seen)) {
     for (const [path, v] of Object.entries(now.seen)) {
-      if (isObject(v) && typeof v.size === 'number' && typeof v.modified === 'number') library.seen[path] = { size: v.size, modified: v.modified, ...(v.failed === true ? { failed: true as const } : {}) };
+      if (isObject(v) && typeof v.size === 'number' && typeof v.modified === 'number') library.seen[path] = { size: v.size, modified: v.modified, ...(v.failed === true ? { failed: true as const } : {}), ...(isId(v.id) ? { id: v.id } : {}) };
     }
   }
   if (Array.isArray(now.removed)) library.removed = [...new Set(now.removed.filter(isId))].filter(id => !findEntry(library, id));

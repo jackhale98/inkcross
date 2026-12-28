@@ -24,6 +24,7 @@ InkCross 0.1.0. What came back so far:
 | Notes on an SD card | 7 |
 | Collections of puzzles to download | 8 |
 | Puzzle files from anywhere on the tablet | 8 |
+| To choose the files to add, instead of a search through every folder | 9 |
 
 ## The letter that the letter sheet did not show
 
@@ -60,5 +61,11 @@ From versionCode 6 the message has one count, names each letter that was left ou
 **From versionCode 8**
 
 - Whether **Get more** brings older puzzles from every site, and how long 25 of them take.
-- Whether **Add my files** finds a file in a folder such as `Note`, on an SD card and in a `.zip`, and how long it looks (fact 61).
+- Whether **Look everywhere**, which was **Add my files** then, finds a file in a folder such as `Note`, on an SD card and in a `.zip`, and how long it looks (fact 61).
 - Whether the folder list for many files fits the screen.
+
+**From versionCode 9**
+
+- Whether the list under **Add my files** shows the owner's folders and SD card, and how fast a folder with many files or large `.zip` files opens.
+- Whether the rows are easy to hit at the text size the owner uses.
+- Whether the box for part of a name, and the list under it, can be used while the tablet's keyboard is up.

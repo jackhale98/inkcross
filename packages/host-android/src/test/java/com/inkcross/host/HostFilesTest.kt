@@ -50,6 +50,9 @@ class HostFilesTest {
     val pack = zip("one/Pack.ZIP", files = arrayOf("2025/a.puz" to "first".toByteArray(), "b.ipuz" to x, "read me.txt" to x, "__MACOSX/2025/._a.puz" to x, ".c.puz" to x)).apply { setLastModified(1_700_000_000_000) }
     val found = HostFiles.list(temp.root, 3, listOf(".puz", ".ipuz"), 100)
     assertEquals(listOf(HostFiles.Found("${pack.path}!/2025/a.puz", "a.puz", 5, 1_700_000_000_000), HostFiles.Found("${pack.path}!/b.ipuz", "b.ipuz", 1, 1_700_000_000_000)), found)
+    // Choosing files in a folder goes one level at a time, and still has to show what is in its .zip files.
+    assertEquals(found, HostFiles.list(File(temp.root, "one"), 0, listOf(".puz", ".ipuz"), 100))
+    assertEquals(emptyList<HostFiles.Found>(), HostFiles.list(temp.root, 0, listOf(".puz", ".ipuz"), 100))
     assertArrayEquals("first".toByteArray(), HostFiles.read(File(found[0].path), 5))
     assertThrows(IllegalArgumentException::class.java) { HostFiles.read(File(found[0].path), 4) }
     assertThrows(IllegalArgumentException::class.java) { HostFiles.read(File("${pack.path}!/none.puz"), 5) }

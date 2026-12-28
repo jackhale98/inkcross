@@ -10,7 +10,7 @@ Prepared 26 December 2026 against `sn-plugin-lib` 0.2.5 and `@supernote-plugin/s
 
 The project started from this file, on 26 December 2026. It is kept up to date as things get built, so it says what is there as well as what is planned. To try InkCross, see `README.md`.
 
-**Where things stand (28 December 2026, versionCode 8)**
+**Where things stand (28 December 2026, versionCode 9)**
 
 | Phase | State |
 |---|---|
@@ -95,7 +95,7 @@ inkcross/
     src/host/             the only code that talks to the SDK and the Kotlin module
     src/library/          saving, importing, downloading, printing, cards, updates
     src/check/            Checker.ts: read, compare, mark, learn
-    src/screens/          Library, Calendar, Filter, Edit, Files, Sources, Address, Folder, Review, More
+    src/screens/          Library, Calendar, Filter, Edit, Picker, Files, Sources, Address, Folder, Review, More
     __tests__/            fakeTablet.ts stands in for the SDK and the Kotlin module
   apps/spike/             the Gate 1 probe plugin (kept for diagnostics)
   apps/try-out/           a browser page that runs the core, for trying the handwriting
@@ -173,8 +173,8 @@ inkcross/
 | 57 | `createNote`, `openFile`, Check and the letter sheet work with a note on an SD card. The docs only ask for a "note file path". The tablet's own change log says that notes keep working on a card. | ASSUMED | The first print to a card is the test. |
 | 58 | A file cannot be renamed from the tablet's storage to a card, because they are two file systems. | DOC (Android) | InkCross moves notes only within one storage. The owner moves the others in the tablet's file list, and InkCross finds them by their code. |
 | 59 | A rename inside the shared folders works with only the read and write permissions. The spike saved its report that way. Whether `plugin.permission.FILE:DELETE` is ever needed for a move is not documented. | GATE 1 for `Document` | InkCross does not ask for it, and deletes nothing. |
-| 60 | The six shared folders and SD cards are all a plugin may read. `Download` and other folders outside them are not covered by any permission. | DOC (fact 12, fact 55) | **Add my files** looks in all of them. A file anywhere else has to be moved into one. |
-| 61 | Looking through all of those folders, up to 12 levels deep, takes little time on a full tablet or card. Listing has a limit of one minute for each. | ASSUMED | The owner had no complaint about versionCode 8, and nobody has timed it. |
+| 60 | The six shared folders and SD cards are all a plugin may read. `Download` and other folders outside them are not covered by any permission. | DOC (fact 12, fact 55) | **Add my files** shows these and nothing else. A file anywhere else has to be moved into one. |
+| 61 | Looking through all of those folders with **Look everywhere**, up to 12 levels deep, takes little time on a full tablet or card. Listing has a limit of one minute for each. | ASSUMED | The owner had no complaint about versionCode 8, and nobody has timed it. |
 
 ---
 
@@ -476,7 +476,7 @@ Map every failure to a `SourceError`, and say what the user can do. For example:
 
 **`.jpz`** is XML, sometimes zipped. Leave it until after v1.
 
-**`.zip`** holds other files. A download takes the first puzzle in it, because sites pack one. **Add my files** lists every puzzle in it and reads each without unpacking the rest.
+**`.zip`** holds other files. A download takes the first puzzle in it, because sites pack one. **Add my files** opens it like a folder, and reads each puzzle in it without unpacking the rest.
 
 **Safety:** treat every file as hostile. Cap file size at 5 MB and grids at 50×50, bounds-check every read, and strip HTML from clues to plain text plus italics.
 
@@ -687,7 +687,13 @@ Then update section 3, write `docs/gate-1.md` with the measurements and decision
 *Built early, at the owner's request (28 December 2026, versionCode 8):*
 
 - **Get more** beside every site takes its newest 5, 10 or 25 puzzles that the owner does not have yet, back to the first one. InkCross remembers its place, reads at most a dozen pages of an archive for one tap, and never counts a puzzle twice.
-- **Add my files** looks in every folder a plugin may read, on SD cards and inside `.zip` files. With more than 30 new files it adds none by itself, and shows them by folder.
+- **Add my files** looks in every folder a plugin may read, on SD cards and inside `.zip` files. With more than 30 new files it adds none by itself, and shows them by folder. Since versionCode 9 this is **Look everywhere**.
+
+*Built early, at the owner's request (28 December 2026, versionCode 9):*
+
+- **Add my files** opens a list of the folders and cards that a plugin may read, one level at a time. A tap adds one file, and **Add all** every new one in that folder or `.zip`, at most 200 at a time. The list is ours, because the SDK's file selector needs an activity (fact 30).
+- For each file that was read, the library keeps which puzzle is in it. So the list can say "In your library", "In your archive" or "You deleted this puzzle". Files that an earlier build read say "Added or looked at before".
+- Picking a deleted puzzle brings it back without a question. **Add all** and **Look everywhere** ask first.
 
 ### Phase 7: PWA
 

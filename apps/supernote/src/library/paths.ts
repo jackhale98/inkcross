@@ -17,6 +17,8 @@ export const puzzlePlaces = (cards: readonly {id: string}[]): string[] => [
   ...['INBOX', 'Document', 'EXPORT', 'MyStyle', 'Note', 'SCREENSHOT'].map(name => `${STORAGE}/${name}`),
   ...cards.map(({id}) => `/storage/${id}`),
 ];
+export const INBOX = `${STORAGE}/INBOX`;
+export const isZip = (path: string) => /\.zip$/i.test(path);
 /** The folder that a file is in, or the .zip. */
 export const folderOf = (path: string) => path.replace(/(\.zip)!\/.*$/i, '$1/').replace(/\/[^/]*$/, '');
 
