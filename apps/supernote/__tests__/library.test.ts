@@ -55,15 +55,15 @@ test('puzzle files are found, read once and left alone', async () => {
   const app = load(tablet);
   await app.start();
   const said = await app.addPuzzles();
-  expect(app.library.entries).toHaveLength(3);
-  expect(said[0]).toBe('Added 3 puzzles.');
+  expect(app.library.entries).toHaveLength(4);
+  expect(said[0]).toBe('Added 4 puzzles.');
   expect(said[1]).toBe('2 files could not be added:');
   expect(said.slice(2).join()).toMatch(/web\.puz: This is a web page.*x\.jpz: .*\.jpz puzzle/);
   before.forEach((f, path) => expect(tablet.files.get(path)).toBe(f));
 
   const read = jest.spyOn(tablet.native, 'readFile');
-  expect((await app.addPuzzles())[0]).toBe('2 files could not be added:');
-  expect(read).toHaveBeenCalledTimes(2); // Only the two that failed.
+  expect(await app.addPuzzles()).toEqual(['No new puzzles. 2 files could not be read earlier, and have not changed.']);
+  expect(read).not.toHaveBeenCalled();
   tablet.files.delete(`${DOCS}/web.puz`);
   tablet.files.delete(`${DOCS}/x.jpz`);
   expect(await app.addPuzzles()).toEqual(['No new puzzles. Everything in your folders is already here.']);
@@ -71,7 +71,7 @@ test('puzzle files are found, read once and left alone', async () => {
 
 test('no files, too large files and refused permission are explained', async () => {
   const none = await withPuzzles({});
-  expect(none.said).toEqual(['No puzzle files found. Copy .puz or .ipuz files to Document/Crosswords or INBOX.']);
+  expect(none.said).toEqual(['No puzzle files found. Copy .puz or .ipuz files, or a .zip with them, to any folder of the tablet, such as INBOX.']);
   none.tablet.put(`${DOCS}/huge.puz`, 'A'.repeat(8_000_000));
   expect((await none.app.addPuzzles())[1]).toMatch(/huge\.puz: .*larger than 5 MB/);
   const refused = await withPuzzles({refusePermission: true}, 'nine.puz');
@@ -446,6 +446,65 @@ describe('moving notes to another folder', () => {
     await app.choose({folder: ''});
     expect(await app.moveNotes()).toEqual(['Moved 4 notes to Note.']);
     expect(tablet.under(`${STORAGE}/Note`).every(p => p.split('/').length === `${STORAGE}/Note/x`.split('/').length)).toBe(true);
+  });
+});
+
+describe('puzzle files anywhere', () => {
+  // Two puzzles with the same grid and clues are the same one, whatever their titles say.
+  const ipuz = (title: string) => Buffer.from(JSON.stringify({version: 'http://ipuz.org/v2', kind: ['http://ipuz.org/crossword#1'], title, dimensions: {width: 2, height: 2}, puzzle: [[1, 2], [3, 0]], solution: [['A', 'B'], ['C', 'D']], clues: {Across: [[1, title], [3, 'x']], Down: [[1, 'x'], [2, 'x']]}}));
+
+  test('are found in every folder that a plugin may read, on cards, and in .zip files', async () => {
+    const tablet = new FakeTablet();
+    tablet.cards = [{id: '1A2B-3C4D', name: 'SD card'}];
+    const places = ['Note/Puzzles', 'MyStyle', 'EXPORT/a/b', 'SCREENSHOT', 'Document/Books/Old/Older', 'INBOX/pack.zip!/2025'].map(p => `${STORAGE}/${p}`);
+    places.push('/storage/1A2B-3C4D', '/storage/1A2B-3C4D/x/pack.zip!');
+    places.forEach((p, i) => tablet.putPuzzle(`${p}/${i}.ipuz`, ipuz(`No. ${i}`)));
+    // Not ours to look into, and not in the tablet.
+    tablet.putPuzzle(`${STORAGE}/Download/no.ipuz`, ipuz('No'));
+    tablet.putPuzzle('/storage/9999-0000/no.ipuz', ipuz('No'));
+    const app = load(tablet);
+    await app.start();
+    tablet.touched = [];
+    expect(await app.addPuzzles()).toEqual([`Added ${places.length} puzzles.`]);
+    expect(app.library.entries.map(e => e.title).sort()).toEqual(places.map((_, i) => `No. ${i}`));
+    expect(tablet.touched.filter(p => p.endsWith('.ipuz'))).toEqual([]);
+  });
+
+  test('are only added after a question when there are many, folder by folder', async () => {
+    const tablet = new FakeTablet();
+    const put = (folder: string, from: number, n: number) => Array.from({length: n}, (_, i) => tablet.putPuzzle(`${folder}/${from + i}.ipuz`, ipuz(`No. ${from + i}`)));
+    put(`${STORAGE}/Document/Big`, 1000, 210);
+    put(`${STORAGE}/Document/Big/pack.zip!/deep/inside`, 100, 4);
+    put(`${STORAGE}/INBOX`, 1, 2);
+    const app = load(tablet);
+    await app.start();
+    expect(await app.addPuzzles()).toEqual([]);
+    expect(app.library.entries).toEqual([]);
+    const [big, zip, inbox] = [{folder: `${STORAGE}/Document/Big`, files: 210}, {folder: `${STORAGE}/Document/Big/pack.zip`, files: 4}, {folder: `${STORAGE}/INBOX`, files: 2}];
+    expect(app.newFiles).toEqual([big, zip, inbox]);
+    expect(await app.addPuzzles(undefined, {folder: zip!.folder})).toEqual(['Added 4 puzzles.']);
+    expect(app.newFiles).toEqual([big, inbox]);
+    expect(await app.addPuzzles(undefined, {folder: big!.folder})).toEqual(['Added 200 puzzles.']);
+    expect(app.newFiles).toEqual([{...big, files: 10}, inbox]);
+    // What is left is not many any more.
+    expect(await app.addPuzzles()).toEqual(['Added 12 puzzles.']);
+    expect(app.newFiles).toEqual([]);
+    put(`${STORAGE}/INBOX`, 3000, 230);
+    expect(await app.addPuzzles()).toEqual([]);
+    expect(await app.addPuzzles(undefined, {all: true})).toEqual(['Added 200 puzzles. There are 30 more. Tap Add my files again.']);
+  });
+
+  test('that cannot be read are mentioned once, and again when they change', async () => {
+    const tablet = new FakeTablet();
+    tablet.putPuzzle(`${STORAGE}/INBOX/a.jpz`, fixture('other-jpz.jpz'));
+    const app = load(tablet);
+    await app.start();
+    expect(await app.addPuzzles()).toEqual(['1 file could not be added:', expect.stringMatching(/^a\.jpz: /)]);
+    const later = load(tablet);
+    await later.start();
+    expect(await later.addPuzzles()).toEqual(['No new puzzles. 1 file could not be read earlier, and has not changed.']);
+    tablet.putPuzzle(`${STORAGE}/INBOX/a.jpz`, fixture('nine.puz'));
+    expect(await later.addPuzzles()).toEqual(['Added 1 puzzle.']);
   });
 });
 

@@ -1,6 +1,7 @@
 /** What the app remembers about its sources, in one small JSON file. */
 import { lookAt, OWN_LIMIT, type OwnSource } from './own';
 import { isDay } from './days';
+import { olderKey } from './pipeline';
 import type { Listing, PuzzleRef } from './types';
 
 export interface SourceStatus {
@@ -59,7 +60,15 @@ export function readMemory(text: string): SourceMemory | null {
   });
   entries(v.listings).forEach(([id, l]) => {
     if (isObject(l) && Array.isArray(l.refs) && l.refs.every(isRef)) {
-      m.listings[id] = { refs: l.refs, ...(isText(l.etag) ? { etag: l.etag } : {}), ...(isText(l.lastModified) ? { lastModified: l.lastModified } : {}) };
+      m.listings[id] = {
+        refs: l.refs,
+        ...(isText(l.etag) ? { etag: l.etag } : {}),
+        ...(isText(l.lastModified) ? { lastModified: l.lastModified } : {}),
+        ...(Number.isInteger(l.pages) && (l.pages as number) > 0 ? { pages: l.pages as number } : {}),
+        ...(l.end === true ? { end: true as const } : {}),
+        ...(isText(l.day) && isDay(l.day) ? { day: l.day } : {}),
+        ...(isText(l.top) ? { top: l.top } : {}),
+      };
     }
   });
   return m;
@@ -70,5 +79,7 @@ export function mergeMemory(here: SourceMemory, copy: SourceMemory): SourceMemor
   const own = [...here.own, ...copy.own.filter(c => !here.own.some(o => o.address === c.address || o.id === c.id))].slice(0, OWN_LIMIT);
   const had = { ...copy.had };
   Object.entries(here.had).forEach(([id, keys]) => (had[id] = { ...had[id], ...keys }));
-  return { ...here, on: { ...copy.on, ...here.on }, later: here.later || copy.later, own, had };
+  // The place in each archive, or its pages would all be read again to find something new.
+  const places = Object.entries(copy.listings).filter(([id]) => id.endsWith(olderKey('')));
+  return { ...here, on: { ...copy.on, ...here.on }, later: here.later || copy.later, own, had, listings: { ...Object.fromEntries(places), ...here.listings } };
 }

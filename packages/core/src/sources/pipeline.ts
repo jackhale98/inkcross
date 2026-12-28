@@ -59,6 +59,25 @@ export async function listAll(sources: readonly PuzzleSource[], o: ListOptions, 
   return sources.flatMap(s => offers.get(s.info.id) ?? []);
 }
 
+/** Where `listOlder` keeps its place in the listings, apart from what `listAll` remembers. */
+export const olderKey = (id: string) => `${id}#older`;
+
+/**
+ * The newest puzzles of one source that did not come yet, however old they are. Goes on where it was the
+ * last time, so that a long archive is not read from the start again. Null if something was in the way.
+ */
+export async function listOlder(source: PuzzleSource, wanted: number, isNew: (key: string) => boolean, o: ListOptions, hooks: PipelineHooks): Promise<Offer | null> {
+  const key = olderKey(source.info.id);
+  try {
+    const listing = await source.older!({ today: o.today, http: o.http, isNew, wanted, last: o.listings[key] });
+    o.listings[key] = listing;
+    return { source, refs: listing.refs.slice(0, wanted) };
+  } catch (e) {
+    await hooks.onError?.(source, asSourceError(e));
+    return null;
+  }
+}
+
 /** After one of these there is no point in asking the same site for more. */
 const GIVE_UP = ['offline', 'timeout', 'blocked', 'rate-limited', 'site-down'];
 

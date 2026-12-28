@@ -2,7 +2,7 @@
 
 A handwriting-first crossword app for the Supernote Nomad. The crossword is a note page: you write letters in the squares with the normal pen, and tap **Check** when you want feedback.
 
-It is at an early stage. The plugin downloads crosswords from a few free sites or takes files of your own, prints each one into a note, and checks what you wrote. It reads capitals and small letters, and gets better once you have filled in its letter sheet, which takes about two minutes. Rebus squares work too. You can browse your puzzles by date, difficulty and your own tags, archive the ones you are done with, and keep the notes on an SD card. [PLAN.md](PLAN.md) has the whole plan.
+It is at an early stage. The plugin downloads crosswords from a few free sites, with nearly 3,000 older ones, or takes files of your own from anywhere it may look, prints each one into a note, and checks what you wrote. It reads capitals and small letters, and gets better once you have filled in its letter sheet, which takes about two minutes. Rebus squares work too. You can browse your puzzles by date, difficulty and your own tags, archive the ones you are done with, and keep the notes on an SD card. [PLAN.md](PLAN.md) has the whole plan.
 
 ## Install it
 

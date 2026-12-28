@@ -185,7 +185,7 @@ export class FakeTablet {
   private noAnswer = (code: string) => Promise.reject(Object.assign(new Error('no answer'), {code}));
 
   native = {
-    API: 6,
+    API: 7,
     listCards: async () => this.cards,
     download: async (url: string, headers: Record<string, string>, _timeoutMs: number, maxBytes: number) => {
       if (!this.online) {

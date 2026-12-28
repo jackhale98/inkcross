@@ -47,6 +47,7 @@ export interface HostNative {
   /** All or nothing: a crash never leaves half a file. Makes the folder if needed. */
   writeText(path: string, text: string): Promise<number>;
   appendText(path: string, text: string): Promise<number>;
+  /** Also looks into .zip files. What is in one has a path such as "/…/pack.zip!/a.puz", which `readFile` understands. */
   listFiles(root: string, depth: number, endings: string[], limit: number): Promise<FoundFile[]>;
   /** Names of the folders directly in `root`. */
   listFolders(root: string, limit: number): Promise<string[]>;
@@ -69,7 +70,7 @@ export interface HostNative {
 }
 
 /** What the Kotlin side must at least offer. See API in InkCrossNativeModule.kt. */
-const NEEDED = 6;
+const NEEDED = 7;
 
 export function nativeModule(): HostNative {
   const found = NativeModules.InkCrossNative as HostNative | undefined;

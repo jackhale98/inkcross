@@ -30,7 +30,7 @@ import {nativeModule, type Card, type FoundFile} from '../host/native';
 import type {NoteHost} from '../host/NoteHost';
 import {cards, isOut} from './cards';
 import {Downloads, NEEDS_INTERNET} from './Downloads';
-import {importFiles, importMessage, readPuzzleFile} from './importer';
+import {importFiles, importMessage, readPuzzleFile, type NewFiles, type Which} from './importer';
 import {Letters} from './letters';
 import {cardOf, COPY, isIn, notesIn, REPORT, rootOf, shown, type Place} from './paths';
 import {Preferences} from './Preferences';
@@ -70,6 +70,8 @@ export class LibraryApp {
   private dir = '';
   /** Files with puzzles that the owner deleted, from the last `addPuzzles`. For `addDeleted`. */
   deletedFiles: string[] = [];
+  /** Where the last `addPuzzles` found more than it adds without asking. */
+  newFiles: NewFiles[] = [];
   /** Set by the screen that is showing, to hear of changes it did not ask for. */
   changed: () => void = () => undefined;
 
@@ -92,9 +94,10 @@ export class LibraryApp {
 
   /** Returns what the owner should know, if anything. */
   start = (): Promise<string[]> => this.inTurn(() => this.startNow());
-  addPuzzles = (progress: (done: number, total: number) => void = () => undefined): Promise<string[]> => this.inTurn(() => this.addNow(progress));
+  /** Of many new files it adds none, and leaves the choice in `newFiles`. */
+  addPuzzles = (progress: (done: number, total: number) => void = () => undefined, which: Which = {}): Promise<string[]> => this.inTurn(() => this.addNow(progress, which));
   /** The owner wants the puzzles in `deletedFiles` after all. */
-  addDeleted = (progress: (done: number, total: number) => void = () => undefined): Promise<string[]> => this.inTurn(() => this.addNow(progress, this.deletedFiles));
+  addDeleted = (progress: (done: number, total: number) => void = () => undefined): Promise<string[]> => this.inTurn(() => this.addNow(progress, {again: this.deletedFiles}));
   addSamples = (): Promise<string[]> => this.inTurn(() => this.addSamplesNow());
   /** Opens the puzzle's note, printing it first if there is none. */
   open = (id: string, choices: OpenChoices = {}): Promise<OpenResult> => this.inTurn(() => this.openNow(id, choices));
@@ -284,15 +287,17 @@ export class LibraryApp {
       .catch(e => note(`the copy could not be written: ${errorText(e)}`));
   }
 
-  private async addNow(progress: (done: number, total: number) => void, again: string[] = []): Promise<string[]> {
+  private async addNow(progress: (done: number, total: number) => void, which: Which): Promise<string[]> {
+    this.newFiles = [];
     const {store} = this.parts();
     if (!(await this.host.askToUseFiles())) {
       return [NEEDS_FILES];
     }
     const back = await this.bringBack();
-    const result = await importFiles(this.library, store, this.now, progress, again);
+    const result = await importFiles(this.library, store, this.now, progress, which);
     this.library = result.library;
     this.deletedFiles = Object.values(result.deleted);
+    this.newFiles = result.choose;
     if (result.added) {
       await this.copyQuietly();
     }

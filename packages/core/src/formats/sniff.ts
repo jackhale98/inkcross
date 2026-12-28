@@ -1,4 +1,4 @@
-import { notesGiveAnswers } from '../puzzle/spoilers';
+import { notesBeforeAnswers, notesGiveAnswers } from '../puzzle/spoilers';
 import { latin1Decode } from '../util/bytes';
 import { fileInZip } from '../util/unzip';
 import { FormatError, MAX_FILE_BYTES, type ParsedPuzzle, type PuzzleOrigin } from './errors';
@@ -26,8 +26,8 @@ export function sniff(bytes: Uint8Array): FileKind {
 export function parsePuzzle(bytes: Uint8Array, origin: PuzzleOrigin): ParsedPuzzle {
   const parsed = parseAny(sniff(bytes) === 'zip' ? puzzleInZip(bytes) : bytes, origin);
   if (notesGiveAnswers(parsed.puzzle)) {
-    parsed.puzzle.notes = '';
-    parsed.warnings.push('The notes explain the answers, so they are left out.');
+    parsed.puzzle.notes = notesBeforeAnswers(parsed.puzzle);
+    parsed.warnings.push('The notes explain the answers, so that part is left out.');
   }
   return parsed;
 }

@@ -199,10 +199,42 @@ test('a collection hands out a few at a time until it is empty', async () => {
   const files = ['fifteen.puz', 'nine.puz', 'five.puz', 'rebus.ipuz'];
   tablet.web.set(KEGLER, files.map(f => `<a href="${f}">.puz</a>`).join(''));
   files.forEach(f => tablet.web.set(KEGLER + f, fixture(f)));
-  expect(await app.downloads.more('kegler')).toEqual(['Got 3 puzzles.']);
-  expect(await app.downloads.more('kegler')).toEqual(['Got 1 puzzle.']);
-  expect(await app.downloads.more('kegler')).toEqual(['You already have every puzzle in this collection.']);
+  expect(await app.downloads.more('kegler', 3)).toEqual(['Got 3 puzzles.']);
+  expect(await app.downloads.more('kegler', 3)).toEqual(['Got 1 puzzle.']);
+  expect(await app.downloads.more('kegler', 3)).toEqual(['You already have every puzzle from this site.']);
   expect(app.library.entries).toHaveLength(4);
+});
+
+test('older puzzles come from the pages behind the feed, also after a new install, and never twice', async () => {
+  const {tablet, app} = await ready();
+  tablet.granted = true;
+  const old = (n: number) => `<item><title>#${n}</title><pubDate>Mon, 0${n} Jul 2017 08:00:00 +0000</pubDate><content:encoded><![CDATA[<a href="http://beq.crosswordnexus.com/files/${n}.puz">PUZ</a>]]></content:encoded></item>`;
+  tablet.web.set(`${QUIGLEY}/feed/`, `<rss>${old(6)}${old(5)}</rss>`);
+  tablet.web.set(`${QUIGLEY}/feed/?paged=2`, `<rss>${old(4)}${old(3)}</rss>`);
+  tablet.web.set(`${QUIGLEY}/feed/?paged=3`, `<rss>${old(2)}${old(1)}</rss>`);
+  // The fifth is gone, and the fourth is something else.
+  [[6, 'nine.puz'], [3, 'five.puz'], [2, 'fifteen.puz'], [1, 'rebus.puz']].forEach(([n, f]) => tablet.web.set(`https://beq.crosswordnexus.com/files/${n}.puz`, fixture(f as string)));
+  tablet.web.set('https://beq.crosswordnexus.com/files/4.puz', fixture('broken-cut-grid.puz'));
+  expect(app.downloads.views.find(v => v.id === 'quigley')).toMatchObject({older: true, on: false});
+  expect(await app.downloads.more('quigley', 3)).toEqual(['Got 1 puzzle.', '2 puzzles are no longer there, or of a kind that InkCross cannot read. It will not try them again.']);
+  expect(app.library.entries[0]).toMatchObject({title: 'Lunch Break', date: '2017-07-06', sourceId: 'quigley'});
+  await app.backUp();
+  tablet.under(`${PRIVATE}/library`).forEach(p => tablet.files.delete(p));
+  const fresh = await load(tablet, 27);
+  tablet.requests = [];
+  expect(await fresh.downloads.more('quigley', 2)).toEqual(['Got 2 puzzles.']);
+  expect(tablet.requests.map(q => q.url.replace(/^https:\/\/[^/]+/, ''))).toEqual(['/feed/?paged=3', '/files/3.puz', '/files/2.puz']);
+  expect(await fresh.downloads.more('quigley', 9)).toEqual(['Got 1 puzzle.']);
+  expect(await fresh.downloads.more('quigley', 9)).toEqual(['You already have every puzzle from this site.']);
+});
+
+test('a site that asks to wait is left alone, also for older puzzles', async () => {
+  const {tablet, app} = await ready();
+  tablet.web.set(KEGLER, {status: 429, headers: {'retry-after': '600'}});
+  expect((await app.downloads.more('kegler', 5))[0]).toMatch(/^Kegler’s Kryptics: /);
+  tablet.requests = [];
+  expect((await app.downloads.more('kegler', 5))[0]).toMatch(/asks apps to wait until/);
+  expect(tablet.requests).toEqual([]);
 });
 
 describe('an address of the owner’s own', () => {
@@ -261,6 +293,21 @@ describe('an address of the owner’s own', () => {
     await app.downloads.remove(app.downloads.views.find(v => v.own)!.id);
     expect(tablet.text(`${BACKUP}/sources.json`)).not.toContain('{yyyy}');
     expect(titles(app)).toEqual(['Lunch Break']);
+  });
+
+  test('of a page has an archive too, which is forgotten with it', async () => {
+    const {tablet, app} = await ready();
+    tablet.granted = true;
+    tablet.web.set('https://example.com/p', '<a href="nine.puz">x</a><a href="five.puz">x</a>');
+    tablet.web.set('https://example.com/nine.puz', fixture('nine.puz'));
+    tablet.web.set('https://example.com/five.puz', fixture('five.puz'));
+    await app.downloads.add('https://example.com/p');
+    const {id} = app.downloads.views.find(v => v.own)!;
+    await app.downloads.more(id, 5);
+    expect(app.library.entries).toHaveLength(2);
+    expect(tablet.text(`${BACKUP}/sources.json`)).toContain(`${id}#older`);
+    await app.downloads.remove(id);
+    expect(tablet.text(`${BACKUP}/sources.json`)).not.toContain(id);
   });
 });
 

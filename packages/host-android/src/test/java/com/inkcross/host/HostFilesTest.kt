@@ -1,6 +1,8 @@
 package com.inkcross.host
 
 import java.io.File
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
@@ -28,6 +30,44 @@ class HostFilesTest {
     assertEquals(listOf("a.ipuz", "b.PUZ", "c.puz"), names(1))
     assertEquals(listOf("a.ipuz", "b.PUZ", "c.puz", "d.puz"), names(5))
     assertEquals(2, names(5, limit = 2).size)
+  }
+
+  private fun zip(path: String, charset: java.nio.charset.Charset = Charsets.UTF_8, vararg files: Pair<String, ByteArray>): File =
+      File(temp.root, path).apply {
+        parentFile!!.mkdirs()
+        ZipOutputStream(outputStream(), charset).use { z ->
+          for ((name, bytes) in files) {
+            z.putNextEntry(ZipEntry(name))
+            z.write(bytes)
+            z.closeEntry()
+          }
+        }
+      }
+
+  @Test
+  fun puzzlesInAZipAreFoundAndRead() {
+    val x = "x".toByteArray()
+    val pack = zip("one/Pack.ZIP", files = arrayOf("2025/a.puz" to "first".toByteArray(), "b.ipuz" to x, "read me.txt" to x, "__MACOSX/2025/._a.puz" to x, ".c.puz" to x)).apply { setLastModified(1_700_000_000_000) }
+    val found = HostFiles.list(temp.root, 3, listOf(".puz", ".ipuz"), 100)
+    assertEquals(listOf(HostFiles.Found("${pack.path}!/2025/a.puz", "a.puz", 5, 1_700_000_000_000), HostFiles.Found("${pack.path}!/b.ipuz", "b.ipuz", 1, 1_700_000_000_000)), found)
+    assertArrayEquals("first".toByteArray(), HostFiles.read(File(found[0].path), 5))
+    assertThrows(IllegalArgumentException::class.java) { HostFiles.read(File(found[0].path), 4) }
+    assertThrows(IllegalArgumentException::class.java) { HostFiles.read(File("${pack.path}!/none.puz"), 5) }
+    assertEquals(1, HostFiles.list(temp.root, 3, listOf(".puz", ".ipuz"), 1).size)
+    assertEquals(listOf("Pack.ZIP"), File(temp.root, "one").list()!!.toList())
+  }
+
+  @Test
+  fun oddZipsDoNoHarm() {
+    file("broken.zip", "PK\u0003\u0004 and then nothing")
+    file("empty.zip", "")
+    val old = zip("old.zip", Charsets.ISO_8859_1, "caf\u00e9.puz" to "x".toByteArray())
+    // A real folder can have such a name.
+    file("odd.zip!/d.puz", "folder")
+    val found = HostFiles.list(temp.root, 3, listOf(".puz"), 100)
+    assertEquals(setOf("caf\u00e9.puz", "d.puz"), found.map { it.name }.toSet())
+    assertArrayEquals("x".toByteArray(), HostFiles.read(File(found.single { it.path.startsWith(old.path) }.path), 9))
+    assertArrayEquals("folder".toByteArray(), HostFiles.read(File(found.single { it.name == "d.puz" }.path), 9))
   }
 
   @Test

@@ -45,7 +45,7 @@ class InkCrossNativeModule(private val context: ReactApplicationContext) :
    * The tablet can keep the old native code in memory after an update. JavaScript compares this number with
    * the one it was written for. Raise it whenever a method is added or changed.
    */
-  override fun getConstants(): Map<String, Any> = mapOf("API" to 6)
+  override fun getConstants(): Map<String, Any> = mapOf("API" to 7)
 
   override fun invalidate() {
     worker.shutdown()

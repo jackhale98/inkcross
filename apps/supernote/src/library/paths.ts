@@ -12,13 +12,13 @@ export const COPY = `${OUR_FOLDER}/Backup`;
 export const SHARED_PAGES = `${OUR_FOLDER}/Pages`;
 export const REPORT = `${OUR_FOLDER}/InkCross report.txt`;
 
-/** Where puzzle files are looked for, and how many folders deep. */
-export const PUZZLE_PLACES: readonly [folder: string, depth: number][] = [
-  [OUR_FOLDER, 4],
-  [`${STORAGE}/INBOX`, 2],
-  [`${STORAGE}/Document`, 0],
-  [`${STORAGE}/EXPORT`, 0],
+/** Every folder that a plugin may read (fact 12), and the cards in the tablet. Puzzle files can be anywhere in them. */
+export const puzzlePlaces = (cards: readonly {id: string}[]): string[] => [
+  ...['INBOX', 'Document', 'EXPORT', 'MyStyle', 'Note', 'SCREENSHOT'].map(name => `${STORAGE}/${name}`),
+  ...cards.map(({id}) => `/storage/${id}`),
 ];
+/** The folder that a file is in, or the .zip. */
+export const folderOf = (path: string) => path.replace(/(\.zip)!\/.*$/i, '$1/').replace(/\/[^/]*$/, '');
 
 /** A folder inside Note, or one on an SD card. */
 export type Place = Pick<Settings, 'folder' | 'card'>;

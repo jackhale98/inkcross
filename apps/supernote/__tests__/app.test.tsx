@@ -80,7 +80,7 @@ test('old native code asks for a restart, and trying again works after it', asyn
   const r = await openApp(tablet);
   expect(allText(r).join(' ')).toMatch(/InkCross was updated\. Restart the tablet/);
   expect(allText(r)).not.toContain('No puzzles yet');
-  tablet.native.API = 6;
+  tablet.native.API = 7;
   await press(r, 'Try again');
   expect(allText(r)).toContain('No puzzles yet');
 });
@@ -126,9 +126,9 @@ test('sites are off until the owner turns one on, and then one tap brings the we
   await press(r, 'Get today’s puzzles');
   expect(allText(r)).toContain('Turn on at least one site first.');
   expect(tablet.requests).toEqual([]);
-  expect(buttons(r)).toEqual(['Back to your puzzles', 'Close', 'Off', 'Next  ›', 'Type an address']);
+  expect(buttons(r)).toEqual(['Back to your puzzles', 'Close', 'Get more', 'Off', 'Next  ›', 'Type an address']);
   await press(r, 'Next  ›');
-  expect(buttons(r)).toEqual(['Back to your puzzles', 'Close', 'Get 3', '‹  Previous', 'Type an address']);
+  expect(buttons(r)).toEqual(['Back to your puzzles', 'Close', 'Get more', '‹  Previous', 'Next  ›', 'Type an address']);
   await press(r, '‹  Previous');
   await press(r, 'Off');
   expect(buttons(r)).toContain('On');
@@ -475,6 +475,44 @@ test('new notes can go to an SD card', async () => {
   await press(r, 'Crosswords›');
   await press(r, 'Use this folder');
   expect(allText(r)).toEqual(expect.arrayContaining(['New notes go to Note/Crosswords.', expect.stringMatching(/^1 note stays on an SD card/)]));
+});
+
+test('many new files are added folder by folder', async () => {
+  const tablet = new FakeTablet();
+  const ipuz = (title: string) => Buffer.from(JSON.stringify({version: 'http://ipuz.org/v2', kind: ['http://ipuz.org/crossword#1'], title, dimensions: {width: 2, height: 1}, puzzle: [[1, 0]], clues: {Across: [[1, title]], Down: []}}));
+  Array.from({length: 40}, (_, i) => tablet.putPuzzle(`${STORAGE}/Document/${i < 9 ? 'Few' : 'Many.zip!'}/${i}.ipuz`, ipuz(`No. ${i}`)));
+  const r = await openApp(tablet);
+  await press(r, 'Add my files');
+  expect(allText(r)).toEqual(expect.arrayContaining(['40 puzzle files to add', 'Few', '9 puzzle files in Document', 'Many.zip', '31 puzzle files in Document']));
+  await press(r, 'Add');
+  expect(allText(r)).toEqual(expect.arrayContaining(['31 puzzle files to add', 'Added 9 puzzles.', 'Many.zip']));
+  expect(allText(r)).not.toContain('Few');
+  await press(r, 'Done');
+  expect(allText(r)).toContain('9 puzzles');
+  await press(r, 'Add my files');
+  await press(r, 'Add them all');
+  expect(allText(r)).toEqual(expect.arrayContaining(['Added 31 puzzles.', '40 puzzles']));
+});
+
+test('older puzzles of a site come in the number that the owner picks', async () => {
+  const tablet = new FakeTablet();
+  const site = 'https://www.fleetingimage.com/wij/puzzles/cru/';
+  const files = ['fifteen.puz', 'nine.puz', 'five.puz', 'rebus.puz', 'twenty-one.puz', 'accents.puz'];
+  tablet.web.set(site, files.map(f => `<a href="${f}">.puz</a>`).join(''));
+  files.forEach(f => tablet.web.set(site + f, fixture(f)));
+  const r = await openApp(tablet);
+  await press(r, 'Choose sites');
+  await press(r, 'Next  ›');
+  await press(r, 'Get more');
+  expect(buttons(r)).toEqual(['Close', 'Get 5', 'Get 10', 'Get 25', 'Not now']);
+  await press(r, 'Not now');
+  expect(allText(r)).toContain('Where puzzles come from');
+  expect(tablet.requests).toEqual([]);
+  await press(r, 'Next  ›');
+  await press(r, 'Get more');
+  await press(r, 'Get 5');
+  expect(allText(r)).toContain('Got 5 puzzles.');
+  expect(tablet.requests).toHaveLength(6);
 });
 
 describe('a new version', () => {

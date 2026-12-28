@@ -162,6 +162,8 @@ inkcross/
 | 57 | `createNote`, `openFile`, Check and the letter sheet work with a note on an SD card. The docs only ask for a "note file path". The tablet's own change log says that notes keep working on a card. | ASSUMED | The first print to a card is the test. |
 | 58 | A file cannot be renamed from the tablet's storage to a card, because they are two file systems. | DOC (Android) | InkCross moves notes only within one storage. The owner moves the others in the tablet's file list, and InkCross finds them by their code. |
 | 59 | A rename inside the shared folders works with only the read and write permissions. The spike saved its report that way. Whether `plugin.permission.FILE:DELETE` is ever needed for a move is not documented. | GATE 1 for `Document` | InkCross does not ask for it, and deletes nothing. |
+| 60 | The six shared folders and SD cards are all a plugin may read. `Download` and other folders outside them are not covered by any permission. | DOC (fact 12, fact 55) | **Add my files** looks in all of them. A file anywhere else has to be moved into one. |
+| 61 | Looking through all of those folders, up to 12 levels deep, takes little time on a full tablet or card. Listing has a limit of one minute for each. | ASSUMED | The first **Add my files** is the test. |
 
 ---
 
@@ -298,6 +300,11 @@ export interface Listing {
   refs: PuzzleRef[];
   etag?: string;
   lastModified?: string;
+  /** Going back through an archive: how many of its pages were read, whether that was all, the day the first one was read, and the newest puzzle on it. */
+  pages?: number;
+  end?: true;
+  day?: string;
+  top?: string;
 }
 
 export interface SourceInfo {
@@ -322,9 +329,22 @@ export interface ListQuery {
   last?: Listing;
 }
 
+export interface OlderQuery {
+  today: string;
+  http: HttpClient;
+  /** Puzzles that came already are not worth offering again. */
+  isNew: (key: string) => boolean;
+  /** Pages are read until there are this many. */
+  wanted: number;
+  /** Where the last time ended. */
+  last?: Listing;
+}
+
 export interface PuzzleSource {
   readonly info: SourceInfo;
   list(q: ListQuery): Promise<Listing>;
+  /** Everything the site has, newest first, a few pages at a time. */
+  older?(q: OlderQuery): Promise<Listing>;
   fetch(ref: PuzzleRef, http: HttpClient): Promise<HttpResponse>;
 }
 
@@ -367,7 +387,7 @@ export interface PipelineHooks {
 **Adding a source should take one file and one registry line.** Provide two ready-made builders so most sources need no custom code:
 
 - `datedUrlSource({ info, urlTemplate })` for predictable addresses such as `https://example.com/puz/{yyyy}{MM}{dd}.puz`
-- `pageLinkSource({ info, pageUrl, match })` for a page or an RSS or Atom feed that links to its puzzles
+- `pageLinkSource({ info, page, match, hosts })` for a page or an RSS or Atom feed that links to its puzzles. `page` gives the address of each further page, so that the whole archive can be read, and `hosts` names other places where the site keeps its files.
 
 Both are behind **Type an address** on the Sites screen, which is this plan's "Add your own source". That lets the owner add a feed without a new build. It accepts only `https`, previews the resolved URL, and is kept only if a puzzle really came from it. The name is the site's own, and publishing days turned out not to be needed.
 
@@ -377,14 +397,16 @@ Both are behind **Type an address** on the Sites screen, which is this plan's "A
 
 | Source | Method | Status | Default |
 |---|---|---|---|
-| Files in `Document/Crosswords` or `INBOX` | Folder scan | The foundation. Must always work. | On |
+| Files anywhere in the six folders a plugin may read, on an SD card, or in a `.zip` there | Folder scan | The foundation. Must always work. | On |
 | Type a `.puz`, `.ipuz` or `.zip` link | Direct fetch | Built, with the tablet's keyboard | On |
-| Brendan Emmett Quigley, Mon and Thu | `pageLinkSource` on the feed, `https://brendanemmettquigley.com/feed/`, which gives titles and dates | **Built.** Opened by our own code on 27 Dec 2026 with `npm run sources:check`. The site's robots rules allow it. | Off until terms review |
-| The Puzzle Pit, Mondays | `pageLinkSource` on `https://thepuzzlepit.com/feed/`. Each puzzle is a `.puz` in a `.zip`. | **Built.** Opened the same day. The site's robots rules allow it. | Off until terms review |
+| Brendan Emmett Quigley, Mon and Thu | `pageLinkSource` on the feed, `https://brendanemmettquigley.com/feed/`, which gives titles and dates, ten to a page, back to about #100 of 2009 | **Built.** Opened by our own code on 27 Dec 2026 with `npm run sources:check`. Nearly 2,000 puzzles. The older files are on `beq.crosswordnexus.com`, where the site itself links. The robots rules of both allow it. | Off until terms review |
+| The Puzzle Pit, Mondays | `pageLinkSource` on `https://thepuzzlepit.com/feed/`, also ten to a page. Each puzzle is a `.puz` in a `.zip`. | **Built.** Opened the same day. About 125 puzzles since the middle of 2025. The site's robots rules allow it. | Off until terms review |
 | Crosshare daily minis and puzzles by link | Month page `https://crosshare.org/dailyminis/{year}/{month}`, then `https://crosshare.org/api/puz/{id}` | Used by two open-source apps, not tested here. **Crosshare's robots rules refused our automated check, so ask its maintainers first.** | Off until they agree |
-| Kegler's Kryptics, cryptic crosswords by Ron Sweet | `pageLinkSource` on `https://kegler.gitlab.io/Block_style/`, handing out three at a time | **Built.** Opened on 27 Dec 2026. The page links 93 `.puz` files. A collection, not a daily puzzle. Its files explain every answer in their notes, so InkCross leaves out notes that do that. The bar-style page has no `.puz` files. The site states no terms beyond "Copyright © Kegler", and invites e-mail. | Off until terms review |
+| Cru Cryptics, kept by Will Johnston | `pageLinkSource` on `https://www.fleetingimage.com/wij/puzzles/cru/` | **Built.** Opened on 28 Dec 2026. The page links 237 `.puz` files, which members of a puzzle forum made for each other from 1999 on. They are not New York Times puzzles. The robots rules allow it, and we found no terms. | Off until terms review |
+| Steve Weyer | `pageLinkSource` on `https://communicrossings.com/crosswords-weyer` and its pages for earlier years, back to 2022 | **Built.** Opened the same day. 362 `.puz` files, many of them 5×5. The page also has `.jpz` files, which InkCross cannot read. The robots rules allow it. The licence is CC BY-NC-SA 4.0. | Off until terms review |
+| Kegler's Kryptics, cryptic crosswords by Ron Sweet | `pageLinkSource` on `https://kegler.gitlab.io/Block_style/` | **Built.** Opened on 27 Dec 2026. The page links 93 `.puz` files. A collection, not a daily puzzle. Its files explain every answer in their notes, so InkCross leaves out that part of the notes. The bar-style page has no `.puz` files. The site states no terms beyond "Copyright © Kegler", and invites e-mail. | Off until terms review |
 | Canuck Crosswords by Ron Ammirante, Fridays | `pageLinkSource` on `https://ronammirante.github.io/Canuck_Crosswords/` | **Built.** Opened on 28 Dec 2026. Weekly since 20 Nov 2026. There is no robots file. The page allows personal use, and asks for permission before anything is republished or adapted. | Off until terms review |
-| Muller Monthly Music Meta | `pageLinkSource` on the page of the year, `https://pmxwords.com/{year}-puzzles/`, handing out three at a time | **Built.** Opened the same day. The site's robots rules allow it. Each puzzle is part of a contest and hides one more answer. | Off until terms review |
+| Muller Monthly Music Meta | `pageLinkSource` on the pages of the years, `https://pmxwords.com/{year}-puzzles/`, back to 2023 | **Built.** Opened the same day. 47 puzzles. The site's robots rules allow it. Each puzzle is part of a contest and hides one more answer. | Off until terms review |
 | The Guardian, daily and cryptic | Pages with the puzzle inside, no `.puz` files | Not built. **Its robots file does not permit other uses, and names licensing@theguardian.com.** The best one to ask, because it is daily and free to read. | Out until they agree |
 | Universal, daily | `https://herbach.dnsalias.com/uc/uc{yy}{MM}{dd}.puz` | Linked by Daily Crossword Links for 25 Dec 2026, and answered with a real `.puz` on 27 Dec. A volunteer mirror, not the publisher. **Its robots rules refuse every automated visitor, as Crosshare's do, so ask the person who runs it first.** | Off until they agree |
 | Universal Sunday, Washington Post Sunday, Jonesin' | Same mirror: `uc/ucs…`, `WaPo/wp…`, `Jonesin/jz…` | Patterns seen in another app's code, not tested. The same robots rules apply. | Off until they agree |
@@ -396,9 +418,17 @@ Both are behind **Type an address** on the Sites screen, which is this plan's "A
 - **Private Eye**: we found only a picture, no puzzle file.
 - **xwordinfo, squares.io and sa.ilbo.at**: their robots rules refuse us.
 
+On the same day we looked for whole collections, for the owner's question about them. Left out:
+
+- **zerofiftyone.net** has `.puz` files in its feed, but asks automated visitors for ten seconds between requests, and appears irregularly. The owner can type its address.
+- **alvsmith.com** has 19 cryptics. Typing its address works for those too.
+- **Rossword Puzzles, JKL Crosswords and Grids These Days** keep their files on Dropbox.
+- **Packs sold for charity**, such as Queer Qrosswords, are sent as files after a donation. Those are for **Add my files**, and InkCross reads the `.zip` they come in.
+- **itch.io** refused our visit. **squarepursuit** and **BestCrosswords** showed no `.puz` files.
+
 **Signing in to the New York Times was asked for on 27 December 2026, and stays out.** Its [terms](https://thenewyorktimeshelpcenter.helpjuice.com/115014893428-Terms-of-Service) (effective 20 January 2026) forbid giving a login to anyone else (6.1) and collecting content by automated means without written consent (4.1), and say that accounts that share a login may be cancelled. InkCross would also have to keep a password or a session key on the tablet. Users would carry that risk, so no build does this.
 
-**Cryptic Cru Archives is not in the list.** The owner asked for it on 27 Dec 2026, but its old home (`theworld.com/~wij/puzzles/cru/`) is gone. The copy Forkyz points to is on `archive.nytimes.com` and its puzzles are on `www.nytimes.com`, which section 1 rules out. Add it only if it turns up elsewhere, or if the owner changes that rule.
+**Cryptic Cru Archives is in the list since versionCode 8.** The owner asked for it on 27 Dec 2026. Its old home (`theworld.com/~wij/puzzles/cru/`) is gone, and the copy Forkyz points to is on `archive.nytimes.com`, which section 1 rules out. The person who keeps it has it on a site of their own again.
 
 Do not build scrapers for sites that need obfuscated data decoded, or that block automated tools. The open-source `xword-dl` project disabled its Wall Street Journal downloader for that reason.
 
@@ -640,6 +670,11 @@ Then update section 3, write `docs/gate-1.md` with the measurements and decision
 
 - Archive and delete, for one puzzle or for everything a filter finds. An archived puzzle keeps its note, tags and progress. A deleted one is forgotten, and does not come back by itself from the second copy, a download or a folder scan. Deleting never touches a note or a file of the owner's.
 - New notes can go to an SD card. If the card is out, nothing is printed, moved or given up for lost.
+
+*Built early, at the owner's request (28 December 2026, versionCode 8):*
+
+- **Get more** beside every site takes its newest 5, 10 or 25 puzzles that the owner does not have yet, back to the first one. InkCross remembers its place, reads at most a dozen pages of an archive for one tap, and never counts a puzzle twice.
+- **Add my files** looks in every folder a plugin may read, on SD cards and inside `.zip` files. With more than 30 new files it adds none by itself, and shows them by folder.
 
 ### Phase 7: PWA
 

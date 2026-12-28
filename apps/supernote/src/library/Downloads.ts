@@ -2,10 +2,13 @@ import {
   addDays,
   emptyMemory,
   fetchAll,
+  DAYS_BACK,
   listAll,
+  listOlder,
   localDay,
   lookAt,
   mergeMemory,
+  olderKey,
   OWN_LIMIT,
   ownSource,
   parseAddress,
@@ -30,8 +33,8 @@ import {nativeModule} from '../host/native';
 
 /** With more new puzzles than this, the owner is asked first. */
 const MANY = 3;
-/** How many a collection hands out at a time. */
-export const HANDFUL = 3;
+/** How many older puzzles to get at once. */
+export const AMOUNTS = [5, 10, 25] as const;
 
 const FILE = 'sources.json';
 export const NEEDS_INTERNET = 'InkCross needs to use the internet to do this. Try again, and choose Always allow.';
@@ -46,6 +49,8 @@ export interface SourceView {
   /** Has a button that hands out a few, and no switch. */
   collection: boolean;
   own: boolean;
+  /** InkCross can also get puzzles from before this week. */
+  older: boolean;
   on: boolean;
   status?: SourceStatus;
 }
@@ -80,6 +85,8 @@ class Round {
   got = new Map<string, number>();
   /** Puzzles that came, and were in the library already or deleted from it. */
   known = 0;
+  /** Files of an archive that are gone, or that InkCross cannot read. */
+  broken = 0;
   /** Days whose puzzle is not out yet, which is no fault. */
   early = new Set<string>();
   problems = new Map<string, {name: string; error: SourceError}>();
@@ -89,6 +96,9 @@ class Round {
     const n = [...this.got.values()].reduce((a, b) => a + b, 0);
     const problems = [...this.problems.values()];
     const known = this.known ? [`${puzzles(this.known)} came that you already had, or had deleted.`] : [];
+    if (this.broken) {
+      known.push(`${this.broken === 1 ? '1 puzzle is' : `${this.broken} puzzles are`} no longer there, or of a kind that InkCross cannot read. It will not try ${this.broken === 1 ? 'it' : 'them'} again.`);
+    }
     const said = n ? [`Got ${puzzles(n)}.`, ...known] : known.length ? known : this.early.size ? ['Today’s puzzle is not there yet. Try again later.'] : problems.length ? [] : [nothing];
     if (problems.length && problems.every(p => p.error.code === 'offline')) {
       return [...said, problems[0]!.error.message];
@@ -162,6 +172,7 @@ export class Downloads {
         collection: kind === 'collection',
         own: hosting === 'user',
         on: this.isOn(s),
+        older: s.older !== undefined,
         ...(this.memory.status[id] ? {status: this.memory.status[id]} : {}),
       };
     });
@@ -175,6 +186,7 @@ export class Downloads {
     const m = this.memory;
     m.own = m.own.filter(o => o.id !== id);
     [m.on, m.had, m.status, m.listings].forEach(part => delete part[id]);
+    delete m.listings[olderKey(id)];
     await this.save();
     // The copy would bring it back after an install.
     await this.writeCopy().catch(e => note(`the copy of the sources could not be written: ${errorText(e)}`));
@@ -216,6 +228,13 @@ export class Downloads {
       },
       onError: async ({info}, error, ref) => {
         await note(`${info.id}: ${error.code}`);
+        const old = ref && (info.kind === 'collection' || (!!ref.date && ref.date < addDays(this.day, -DAYS_BACK)));
+        if (old && (error.code === 'not-published' || error.code === 'bad-file')) {
+          // Or the same few would be in the way each time.
+          (this.memory.had[info.id] ??= {})[ref.key] = 'none';
+          round.broken++;
+          return;
+        }
         if (ref?.guess && error.code === 'not-published') {
           if (ref.date! < addDays(this.day, -1)) {
             // There was none that day, so there is no need to ask again.
@@ -237,9 +256,14 @@ export class Downloads {
     return kept;
   }
 
-  private listing = (round: Round, sources: PuzzleSource[], hooks: PipelineHooks): Promise<Offer[]> => {
+  private get asking() {
+    return {today: this.day, http: this.http, listings: this.memory.listings};
+  }
+
+  /** Without the sites that asked to be left alone for a while. */
+  private mayAsk(round: Round, sources: PuzzleSource[]): PuzzleSource[] {
     const now = this.shelf.now().toISOString();
-    const free = sources.filter(({info}) => {
+    return sources.filter(({info}) => {
       const until = this.memory.status[info.id]?.waitUntil;
       if (!until || until <= now) {
         return true;
@@ -247,8 +271,9 @@ export class Downloads {
       round.problems.set(info.id, {name: info.name, error: new SourceError('rate-limited', `The site asks apps to wait until ${clock(until)}.`, Date.parse(until) - Date.parse(now))});
       return false;
     });
-    return listAll(free, {today: this.day, http: this.http, listings: this.memory.listings}, hooks);
-  };
+  }
+
+  private listing = (round: Round, sources: PuzzleSource[], hooks: PipelineHooks): Promise<Offer[]> => listAll(this.mayAsk(round, sources), this.asking, hooks);
 
   /** Writes down how it went for each source. */
   private async finish(round: Round, sources: PuzzleSource[]): Promise<void> {
@@ -306,15 +331,21 @@ export class Downloads {
     }, done);
   }
 
-  /** The next few from a collection. */
-  more(id: string, progress: Progress = () => undefined): Promise<string[]> {
+  /** The newest `count` that the owner does not have, however old they are. */
+  more(id: string, count: number, progress: Progress = () => undefined): Promise<string[]> {
     return this.alone(
       async () => {
         const round = new Round();
-        const sources = this.sources.filter(s => s.info.id === id);
-        const offers = await this.listing(round, sources, this.hooks(round));
-        await this.get(round, sources, offers.map(o => ({...o, refs: o.refs.slice(0, HANDFUL)})), progress);
-        return round.lines('You already have every puzzle in this collection.');
+        const sources = this.mayAsk(round, this.sources.filter(s => s.info.id === id));
+        const offers: Offer[] = [];
+        for (const s of sources) {
+          const offer = await listOlder(s, count, key => !this.memory.had[id]?.[key], this.asking, this.hooks(round));
+          offer && offers.push(offer);
+        }
+        await this.get(round, sources, offers, progress);
+        return round.lines(
+          this.memory.listings[olderKey(id)]?.end ? 'You already have every puzzle from this site.' : 'Nothing new on the pages that InkCross looked at. Tap again to look further back.',
+        );
       },
       line => [line],
     );

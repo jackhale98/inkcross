@@ -6,12 +6,14 @@ import config from './PluginConfig.json';
 import {app, checker} from './src/app';
 import {errorText} from './src/host/errors';
 import {nativeModule} from './src/host/native';
-import type {SourceView, Today} from './src/library/Downloads';
+import {AMOUNTS, type SourceView, type Today} from './src/library/Downloads';
+import type {Which} from './src/library/importer';
 import type {OpenChoices, OpenResult} from './src/library/LibraryApp';
 import {notesIn, shown, type Place} from './src/library/paths';
 import {Address} from './src/screens/Address';
 import {Calendar} from './src/screens/Calendar';
 import {Edit} from './src/screens/Edit';
+import {Files} from './src/screens/Files';
 import {describe, FilterScreen} from './src/screens/FilterScreen';
 import {Folder} from './src/screens/Folder';
 import {Library} from './src/screens/Library';
@@ -39,8 +41,10 @@ type Screen =
   | {at: 'edit'; id: string}
   /** Where new notes go. */
   | {at: 'folder'}
+  /** Which of many new puzzle files to add. */
+  | {at: 'files'}
   /** `from` is where "Not now" leads, if not to the library. */
-  | {at: 'ask'; title: string; text: string | string[]; yes: string; go: () => void; other?: {label: string; go: () => void}; from?: Screen};
+  | {at: 'ask'; title: string; text: string | string[]; yes: string; go: () => void; others?: {label: string; go: () => void}[]; from?: Screen};
 
 type Main = 'library' | 'more' | 'sources' | 'address' | 'calendar' | 'filter' | 'folder';
 /** Where the button at the top leads from each of these. */
@@ -188,14 +192,15 @@ export default function App(): React.JSX.Element {
     return {at: 'library'};
   };
 
-  const add = () =>
+  const add = (which?: Which) =>
     run('Looking for puzzle files…', async () => {
-      const said = await app.addPuzzles(counting('Adding'));
+      const said = await app.addPuzzles(counting('Adding'), which);
       const n = app.deletedFiles.length;
+      const library = arrived(said);
+      const next: Screen = app.newFiles.length ? {at: 'files'} : library;
       if (!n) {
-        return arrived(said);
+        return next;
       }
-      arrived(said);
       return {
         at: 'ask',
         title: n === 1 ? 'Add a deleted puzzle again?' : 'Add deleted puzzles again?',
@@ -204,6 +209,7 @@ export default function App(): React.JSX.Element {
         go: () => {
           run('Adding them again…', async () => arrived(await app.addDeleted(counting('Adding'))));
         },
+        from: next,
       };
     });
 
@@ -231,7 +237,7 @@ export default function App(): React.JSX.Element {
       go: () => {
         run('Deleting…', async () => after(await app.remove(entries.map(e => e.id))));
       },
-      ...(entries.some(e => !e.archived) ? {other: {label: 'Archive', go: () => archive(entries, after)}} : {}),
+      ...(entries.some(e => !e.archived) ? {others: [{label: 'Archive', go: () => archive(entries, after)}]} : {}),
       from: screen,
     });
   };
@@ -295,9 +301,20 @@ export default function App(): React.JSX.Element {
           : `There are up to ${found.count} new puzzles from the last week. Get them all?`,
         yes: 'Get them all',
         go: get(false),
-        other: {label: 'Only the newest', go: get(true)},
+        others: [{label: 'Only the newest', go: get(true)}],
       };
     });
+  };
+
+  const more = (v: SourceView) => {
+    const [few, ...others] = AMOUNTS.map(n => ({
+      label: `Get ${n}`,
+      go: () => {
+        onSites(`Getting puzzles from ${v.name}…`, () => app.downloads.more(v.id, n, counting('Getting')));
+      },
+    }));
+    setLines([]);
+    setScreen({at: 'ask', title: v.name, text: 'How many puzzles? InkCross takes the newest ones that you do not have yet, however old they are.', yes: few!.label, go: few!.go, others, from: {at: 'sources'}});
   };
 
   const removeSite = (v: SourceView) =>
@@ -461,7 +478,7 @@ export default function App(): React.JSX.Element {
           onCalendar={() => show('calendar')}
           onFilter={() => show('filter')}
           onShowAll={() => showPuzzles({})}
-          onAdd={add}
+          onAdd={() => add()}
           onToday={today}
           onSources={() => show('sources')}
           onSamples={tell('Adding three samples…', () => app.addSamples(), 'library')}
@@ -477,12 +494,12 @@ export default function App(): React.JSX.Element {
           <View style={styles.choices}>
             <Button main label={screen.yes} onPress={screen.go} />
             <Gap />
-            {screen.other && (
-              <>
-                <Button label={screen.other.label} onPress={screen.other.go} />
+            {screen.others?.map(({label, go}) => (
+              <React.Fragment key={label}>
+                <Button label={label} onPress={go} />
                 <Gap />
-              </>
-            )}
+              </React.Fragment>
+            ))}
             <Button label="Not now" onPress={() => setScreen(screen.from ?? {at: 'library'})} />
           </View>
         </View>
@@ -494,12 +511,14 @@ export default function App(): React.JSX.Element {
           lines={lines}
           year={year}
           onTurn={(id, on) => app.downloads.turn(id, on).then(() => show('sources'))}
-          onMore={v => onSites(`Getting puzzles from ${v.name}…`, () => app.downloads.more(v.id, counting('Getting')))}
+          onMore={more}
           onRemove={removeSite}
           onAddress={() => show('address')}
           onToday={app.downloads.anyOn ? today : undefined}
         />
       )}
+
+      {screen.at === 'files' && <Files found={app.newFiles} lines={lines} onAdd={folder => add({folder})} onAll={() => add({all: true})} onDone={() => show('library')} />}
 
       {screen.at === 'address' && <Address key={screen.start} start={screen.start} lines={lines} today={localDay(new Date())} onTry={tryAddress} />}
 

@@ -1,8 +1,8 @@
 import { deflateRawSync } from 'zlib';
 import {
-  addDays, emptyMemory, fetchAll, fetchOne, fillDate, listAll, localDay, lookAt, mergeMemory, mustBeFine, ownSource, pageLinkSource,
+  addDays, emptyMemory, fetchAll, fetchOne, fillDate, listAll, listOlder, localDay, lookAt, mergeMemory, mustBeFine, ownSource, pageLinkSource,
   parseAddress, parsePuzzle, readMemory, retryAfter, SourceError, SOURCES, type HttpClient, type HttpResponse, type Listing, type Puzzle,
-  type PuzzleSource, type SourceErrorCode, type SourceInfo,
+  type PuzzleRef, type PuzzleSource, type SourceErrorCode, type SourceInfo,
 } from '../src';
 import { inflate } from '../src/util/unzip';
 import { fixture, fixtureNames } from './files';
@@ -27,7 +27,7 @@ function web(pages: Record<string, Answer | ((headers: Record<string, string>) =
       return { status: a.status ?? 200, finalUrl: a.finalUrl ?? url, headers: a.headers ?? {}, bytes: typeof body === 'string' ? new TextEncoder().encode(body) : body };
     },
   };
-  return { http, asked, most: () => most };
+  return { http, asked, pages, most: () => most };
 }
 const source = (id: string) => SOURCES.find(s => s.info.id === id)!;
 const FEED = 'https://brendanemmettquigley.com/feed/';
@@ -118,6 +118,114 @@ describe('the sources InkCross comes with', () => {
   });
 });
 
+describe('going back through an archive', () => {
+  const HOME = 'https://brendanemmettquigley.com';
+  const page = (n: number) => (n === 1 ? FEED : `${FEED}?paged=${n}`);
+  /** Two puzzles on each page, the newest being number `from`. */
+  const archive = (from: number, pages: number) =>
+    Object.fromEntries(Array.from({ length: pages }, (_, p) => [page(p + 1), { body: feed(...[0, 1].map(i => quigleyItem(from - p * 2 - i, 'x', '24 Dec 2015'))) }]));
+  const numbers = (o: { refs: PuzzleRef[] } | null) => o!.refs.map(r => Number(/(\d+)\.puz/.exec(r.url)![1]));
+
+  test('takes the newest that did not come yet, and asks for as few pages as it can', async () => {
+    const w = web(archive(100, 4));
+    const listings: Record<string, Listing> = {};
+    const had = new Set<string>();
+    const more = async (wanted: number, today = '2026-12-27') => {
+      w.asked.length = 0;
+      const offer = await listOlder(source('quigley'), wanted, k => !had.has(k), { today, http: w.http, listings }, {});
+      offer!.refs.forEach(r => had.add(r.key));
+      return [numbers(offer), w.asked.map(u => u.replace(HOME, ''))];
+    };
+    expect(await more(3)).toEqual([[100, 99, 98], ['/feed/', '/feed/?paged=2']]);
+    expect(await more(1)).toEqual([[97], []]);
+    // The next day two new ones fill the first page, so the second one shows whether there are more.
+    Object.assign(w.pages, archive(102, 5));
+    expect(await more(4, '2026-12-28')).toEqual([[102, 101, 96, 95], ['/feed/', '/feed/?paged=2', '/feed/?paged=3', '/feed/?paged=4']]);
+    // After the last page two more are tried, once.
+    expect(await more(9, '2026-12-28')).toEqual([[94, 93], ['/feed/?paged=5', '/feed/?paged=6', '/feed/?paged=7']]);
+    expect(await more(9, '2026-12-28')).toEqual([[], []]);
+    expect(readMemory(JSON.stringify({ ...emptyMemory(), listings }))!.listings).toEqual(listings);
+    expect(mergeMemory(emptyMemory(), { ...emptyMemory(), listings: { ...listings, quigley: { refs: [] } } }).listings).toEqual(listings);
+  });
+
+  test('what came out since the last time is not skipped, however much it is', async () => {
+    const w = web(archive(100, 50));
+    const listings: Record<string, Listing> = {};
+    const had = new Set<string>();
+    const more = async (today: string, wanted: number) => {
+      w.asked.length = 0;
+      const offer = await listOlder(source('quigley'), wanted, k => !had.has(k), { today, http: w.http, listings }, {});
+      offer!.refs.forEach(r => had.add(r.key));
+      return numbers(offer);
+    };
+    expect(await more('2026-10-01', 5)).toEqual([100, 99, 98, 97, 96]);
+    // Seven more came, and the owner has the newest of them already from the daily button.
+    Object.assign(w.pages, archive(107, 53));
+    had.add('/files/107.puz').add('/files/106.puz');
+    expect(await more('2026-11-01', 8)).toEqual([105, 104, 103, 102, 101, 95, 94, 93]);
+    expect(w.asked.slice(0, 4).map(u => u.replace(FEED, ''))).toEqual(['', '?paged=2', '?paged=3', '?paged=4']);
+    expect(await more('2026-11-01', 20)).toHaveLength(20);
+    // After a very long time it goes on where it got to. Nothing is lost, and nobody is asked 50 times in one go.
+    Object.assign(w.pages, archive(147, 73));
+    const got: number[] = [];
+    for (let i = 0; i < 11; i++) {
+      got.push(...(await more('2027-11-01', 10)));
+      expect(w.asked.length).toBeLessThanOrEqual(24);
+    }
+    expect(new Set(got).size).toBe(got.length);
+    const all = [...Array(147).keys()].map(i => 147 - i).filter(n => n > 107 || n < 73);
+    expect(got.length).toBeGreaterThan(60);
+    expect([...got].sort((a, b) => b - a)).toEqual(all.slice(0, got.length));
+  });
+
+  test('ends when a site gives the same page for every number, and never asks without end', async () => {
+    const same = { body: feed(quigleyItem(1, 'x', '24 Dec 2015')) };
+    const w = web(Object.fromEntries([1, 2, 3, 4].map(n => [page(n), same])));
+    const listings: Record<string, Listing> = {};
+    expect(numbers(await listOlder(source('quigley'), 9, () => true, { today: '2026-12-27', http: w.http, listings }, {}))).toEqual([1]);
+    expect(w.asked).toHaveLength(3);
+    const long = web(archive(200, 60));
+    expect(await listOlder(source('quigley'), 3, () => false, { today: '2026-12-27', http: long.http, listings: {} }, {})).toMatchObject({ refs: [] });
+    expect(long.asked.length).toBeLessThan(15);
+  });
+
+  test('trouble is reported and loses nothing', async () => {
+    const w = web({ ...archive(100, 1), [page(2)]: 'offline' });
+    const listings: Record<string, Listing> = {};
+    const errors: string[] = [];
+    const more = () => listOlder(source('quigley'), 3, () => true, { today: '2026-12-27', http: w.http, listings }, { onError: (_, e) => void errors.push(e.code) });
+    expect(await more()).toBeNull();
+    expect([errors, listings]).toEqual([['offline'], {}]);
+    Object.assign(w.pages, archive(100, 2));
+    expect(numbers(await more())).toEqual([100, 99, 98]);
+  });
+
+  test('older files may be on the second address of a site, and nowhere else', async () => {
+    const old = (host: string, n: number) => item(`#${n}`, 'Mon, 17 Jul 2017 08:44:40 +0000', `<a href="http://${host}/files/${n}.puz">ACROSS LITE</a>`);
+    const { http } = web({ [FEED]: { body: feed(old('beq.crosswordnexus.com', 1), old('elsewhere.example', 2)) } });
+    const offer = await listOlder(source('quigley'), 1, () => true, { today: '2026-12-27', http, listings: {} }, {});
+    expect(offer!.refs).toMatchObject([{ url: 'https://beq.crosswordnexus.com/files/1.puz', date: '2017-07-17' }]);
+  });
+
+  test('sites with a page for each year are read back to their first one, over a gap', async () => {
+    const link = (path: string) => ({ body: `<html><a href="/files/player.html?file=${path}">web</a> <a href="${path}">.puz</a> <a href="/a.jpz">.jpz</a></html>` });
+    const weyer = 'https://communicrossings.com/crosswords-weyer';
+    const { http, asked } = web({ [weyer]: link('/files/27.puz'), [`${weyer}-2025`]: link('/files/25.puz'), [`${weyer}-2024`]: link('/files/24.puz'), [`${weyer}-2023`]: link('/files/23.puz'), [`${weyer}-2022`]: link('/files/22.puz') });
+    // On New Year's Day the page of last year may not be there yet.
+    const offer = await listOlder(source('weyer'), 50, () => true, { today: '2027-01-01', http, listings: {} }, {});
+    expect(numbers(offer)).toEqual([27, 25, 24, 23, 22]);
+    expect(asked).toHaveLength(6);
+    const music = web({ 'https://pmxwords.com/2024-puzzles/': link('/files/24.puz'), 'https://pmxwords.com/2023-puzzles/': link('/files/23.puz') });
+    expect(numbers(await listOlder(source('muller'), 50, () => true, { today: '2024-06-01', http: music.http, listings: {} }, {}))).toEqual([24, 23]);
+  });
+
+  test('every source on a page can go back, and one with only a date in its address cannot', () => {
+    expect(SOURCES.every(s => s.older)).toBe(true);
+    expect(ownSource({ id: 'a', address: 'https://example.com/feed' })!.older).toBeDefined();
+    expect(ownSource({ id: 'a', address: 'https://example.com/{yyyy}{MM}{dd}.puz' })!.older).toBeUndefined();
+  });
+});
+
 describe('when something goes wrong', () => {
   test.each<[string, Answer, SourceErrorCode]>([
     ['no Wi-Fi', 'offline', 'offline'],
@@ -193,7 +301,7 @@ describe('addresses', () => {
     const hrefs = ['b.puz', './c.puz', '../d.puz', '../../../../e.puz', '/f.puz', '//example.com/g.puz', 'http://example.com/h.puz', '?i.puz', '#j.puz', 'mailto:k.puz', 'javascript:l.puz', 'https://other.example/m.puz', 'n o.puz', 'p.puz?a=1&amp;b=2', 'b.puz'];
     const { http } = web({ 'https://example.com/x/y/': { body: `<html>${hrefs.map(h => `<a class="q" href="${h}">x</a>`).join('')}<a href='q.puz'>x</a>` } });
     const info: SourceInfo = { id: 't', name: 't', homepage: '', about: '', kind: 'collection', hosting: 'user', enabledByDefault: false };
-    const { refs } = await pageLinkSource({ info, pageUrl: 'https://example.com/x/y/' }).list({ from: '', to: '', http });
+    const { refs } = await pageLinkSource({ info, page: () => 'https://example.com/x/y/' }).list({ from: '', to: '', http });
     expect(refs.map(r => r.url.replace('https://example.com', ''))).toEqual(['/x/y/b.puz', '/x/y/c.puz', '/x/d.puz', '/e.puz', '/f.puz', '/g.puz', '/h.puz', '/x/y/n%20o.puz', '/x/y/p.puz?a=1&b=2', '/x/y/q.puz']);
   });
 
@@ -265,6 +373,20 @@ describe('hostile answers', () => {
       expect(Buffer.compare(Buffer.from(inflate(new Uint8Array(deflateRawSync(data, { level: i % 10, strategy: i % 5 })), 30000)), Buffer.from(data))).toBe(0);
     }
   });
+});
+
+test('what stands above the answers in the notes stays, because it can be how to solve the puzzle', async () => {
+  const plain = parsePuzzle(fixture('nine.puz'), { sourceId: 't' }).puzzle;
+  const answers = plain.clues.map(c => c.cells.map(i => plain.cells[i]!.solution).join(''));
+  const { notesBeforeAnswers } = await import('../src/puzzle/spoilers');
+  const how = 'Letters in circles are repeated,\nso 2 ends can be joined.';
+  const list = answers.map((a, i) => `${i + 1} ${a} (anag)`);
+  for (const start of [['', '[answers below]', ''], ['', 'Across: '], ['The solution:'], [' Solution below.', 'DOWN'], []]) {
+    expect(notesBeforeAnswers({ ...plain, notes: [how, ...start, ...list].join('\n') })).toBe(how);
+  }
+  // No telling where they start, so nothing is safe.
+  expect(notesBeforeAnswers({ ...plain, notes: [how, ...answers].join('\n') })).toBe('');
+  expect(notesBeforeAnswers({ ...plain, notes: [how, ...answers, 'Across'].join('\n') })).toBe('');
 });
 
 test('notes that explain the answers are left out, and ordinary notes stay', async () => {

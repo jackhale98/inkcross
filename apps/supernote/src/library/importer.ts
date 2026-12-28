@@ -3,13 +3,34 @@ import {addEntry, base64Decode, dateIn, entryOf, findEntry, FormatError, MAX_FIL
 import {errorText} from '../host/errors';
 import {note, step} from '../host/log';
 import {nativeModule, type FoundFile} from '../host/native';
-import {PUZZLE_PLACES} from './paths';
+import {cards} from './cards';
+import {folderOf, puzzlePlaces} from './paths';
 import type {Store} from './store';
 
 /** .jpz files are looked for so that we can say why they cannot be opened. */
 const ENDINGS = ['.puz', '.ipuz', '.jpz'];
 const AT_ONCE = 200;
 const SAVE_EVERY = 20;
+
+/** More new files than this are not added without asking. A card can hold thousands. */
+export const MANY_FILES = 30;
+/** Folders inside folders. */
+const DEPTH = 12;
+
+/** Which of the new files to add. Without any of these: all, unless there are many. */
+export interface Which {
+  all?: boolean;
+  /** Only the files directly in this one. */
+  folder?: string;
+  /** Exactly these, also if they were read before. Brings back deleted puzzles. */
+  again?: readonly string[];
+}
+
+/** A folder or a .zip with new puzzle files in it. */
+export interface NewFiles {
+  folder: string;
+  files: number;
+}
 
 export interface ImportResult {
   library: Library;
@@ -19,18 +40,28 @@ export interface ImportResult {
   /** A file for each puzzle that the owner deleted, by the id of the puzzle. They were not added. */
   deleted: Record<string, string>;
   failed: {name: string; reason: string}[];
+  /** Files that could not be read some other time, and have not changed. */
+  failedBefore: number;
   /** New files left for the next time. */
   left: number;
+  /** Where they are, when the owner should choose. Nothing was added yet, or only the folder they chose. */
+  choose: NewFiles[];
   found: number;
 }
 
 async function findFiles(): Promise<FoundFile[]> {
   const files = new Map<string, FoundFile>();
-  for (const [folder, depth] of PUZZLE_PLACES) {
-    const here = await step('look for puzzle files', 30000, () => nativeModule().listFiles(folder, depth, ENDINGS, 5000));
+  for (const folder of puzzlePlaces(await cards())) {
+    const here = await step('look for puzzle files', 60000, () => nativeModule().listFiles(folder, DEPTH, ENDINGS, 5000));
     here.forEach(f => files.set(f.path, f));
   }
   return [...files.values()];
+}
+
+function byFolder(files: readonly FoundFile[]): NewFiles[] {
+  const n = new Map<string, number>();
+  files.forEach(f => n.set(folderOf(f.path), (n.get(folderOf(f.path)) ?? 0) + 1));
+  return [...n].map(([folder, count]) => ({folder, files: count})).sort((x, y) => (x.folder < y.folder ? -1 : 1));
 }
 
 export function readPuzzleFile(base64: string, sourceId: string, name: string, addedAt: string) {
@@ -45,25 +76,34 @@ export function readPuzzleFile(base64: string, sourceId: string, name: string, a
   return {puzzle, warnings, entry: entryOf(puzzle, addedAt)};
 }
 
-/**
- * Reads every puzzle file that is new or has changed, or only the files in `again`, which may bring back
- * deleted puzzles. The files themselves are never touched.
- */
+/** Reads puzzle files that are new or have changed. The files themselves are never touched. */
 export async function importFiles(
   start: Library,
   store: Store,
   now: () => Date,
   progress: (done: number, total: number) => void,
-  again: readonly string[] = [],
+  {all = false, folder, again}: Which = {},
 ): Promise<ImportResult> {
   const files = await findFiles();
-  const isNew = (f: FoundFile) => {
-    const seen = start.seen[f.path];
-    return !(seen && seen.size === f.size && seen.modified === f.modified);
+  const seen = (f: FoundFile) => {
+    const known = start.seen[f.path];
+    return known && known.size === f.size && known.modified === f.modified ? known : undefined;
   };
-  const fresh = files.filter(again.length ? f => again.includes(f.path) : isNew);
-  const batch = fresh.slice(0, AT_ONCE);
-  const result: ImportResult = {library: start, added: 0, already: 0, deleted: {}, failed: [], left: fresh.length - batch.length, found: files.length};
+  const fresh = files.filter(again ? f => again.includes(f.path) : f => !seen(f));
+  const many = fresh.length > MANY_FILES && !all && !again && folder === undefined;
+  const wanted = many ? [] : folder === undefined ? fresh : fresh.filter(f => folderOf(f.path) === folder);
+  const batch = wanted.slice(0, AT_ONCE);
+  const result: ImportResult = {
+    library: start,
+    added: 0,
+    already: 0,
+    deleted: {},
+    failed: [],
+    failedBefore: files.filter(f => seen(f)?.failed).length,
+    left: fresh.length - batch.length,
+    choose: many || folder !== undefined ? byFolder(fresh.filter(f => !batch.includes(f))) : [],
+    found: files.length,
+  };
   let library: Library = {...start, seen: {...start.seen}};
   for (const [i, f] of batch.entries()) {
     progress(i, batch.length);
@@ -78,7 +118,7 @@ export async function importFiles(
       }
       if (findEntry(library, puzzle.id)) {
         result.already++;
-      } else if (wasRemoved(library, puzzle.id) && !again.length) {
+      } else if (wasRemoved(library, puzzle.id) && !again) {
         result.deleted[puzzle.id] = f.path;
       } else {
         await store.savePuzzle(puzzle);
@@ -88,7 +128,9 @@ export async function importFiles(
       library.seen[f.path] = {size: f.size, modified: f.modified};
     } catch (e) {
       const known = e instanceof FormatError;
-      if (!known) {
+      if (known) {
+        library.seen[f.path] = {size: f.size, modified: f.modified, failed: true};
+      } else {
         await note(`a puzzle file could not be read: ${errorText(e).slice(0, 300)}`);
       }
       result.failed.push({name: f.name, reason: known ? e.message : 'The tablet could not read this file.'});
@@ -109,12 +151,19 @@ const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? on
 export function importMessage(r: ImportResult): string[] {
   const lines: string[] = [];
   const deleted = Object.keys(r.deleted).length;
+  if (r.choose.length && !r.added && !r.already && !deleted && !r.failed.length) {
+    return lines;
+  }
   if (r.added) {
-    lines.push(`Added ${count(r.added, 'puzzle')}.${r.left ? ` There are ${r.left} more. Tap Add my files again.` : ''}`);
+    lines.push(`Added ${count(r.added, 'puzzle')}.${r.left && !r.choose.length ? ` There are ${r.left} more. Tap Add my files again.` : ''}`);
   } else if (r.found === 0) {
-    lines.push('No puzzle files found. Copy .puz or .ipuz files to Document/Crosswords or INBOX.');
+    lines.push('No puzzle files found. Copy .puz or .ipuz files, or a .zip with them, to any folder of the tablet, such as INBOX.');
   } else if (r.failed.length === 0 && !deleted) {
-    lines.push('No new puzzles. Everything in your folders is already here.');
+    lines.push(
+      r.failedBefore
+        ? `No new puzzles. ${count(r.failedBefore, 'file')} could not be read earlier, and ${r.failedBefore === 1 ? 'has' : 'have'} not changed.`
+        : 'No new puzzles. Everything in your folders is already here.',
+    );
   }
   if (deleted) {
     lines.push(`${count(deleted, 'puzzle')} in your folders ${deleted === 1 ? 'is one' : 'are some'} that you deleted from InkCross.`);

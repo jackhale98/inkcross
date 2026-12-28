@@ -8,7 +8,7 @@ A library of crossword files on the tablet. Each puzzle is printed into a note o
 2. On the Nomad, open **Settings → Apps → Plugins → Add Plugin** and select InkCross. If you had an earlier build, restart the tablet.
 3. Open any note, tap **InkCross** in the toolbar and then **Teach it**. The letter sheet opens. Choose **Always allow** if the tablet asks.
 4. Write the alphabet in the squares, once or up to three times. Tap **Check** in the toolbar. If a letter looks like another one, InkCross says which, and puts a thick frame around its square. Rewrite it and check again, or leave it if InkCross says that it knows every letter.
-5. Tap **InkCross**, then **Sites**, and turn on the sites you want. Tap **Get today’s puzzles**, and choose **Always allow** when the tablet asks about the internet. For puzzle files of your own, copy them to `INBOX` or `Document/Crosswords` and tap **Add my files**.
+5. Tap **InkCross**, then **Sites**, and turn on the sites you want. Tap **Get today’s puzzles**, and choose **Always allow** when the tablet asks about the internet. For puzzle files of your own, copy them to any folder of the tablet, such as `INBOX`, and tap **Add my files**.
 6. Tap a puzzle. Its note opens with the grid and the clues printed in it.
 7. Solve. Tap **Check** whenever you like, on the page with the grid, and keep the pen up until the result appears. A triangle means wrong, and a "?" means InkCross could not read the letter.
 8. In the message that follows, tap **Go through them** to say what you wrote. InkCross learns from every answer.
@@ -16,6 +16,12 @@ A library of crossword files on the tablet. Each puzzle is printed into a note o
 10. **More** has the text size, the folder for your notes, also on an SD card, and new versions of InkCross. **Edit**, beside each puzzle, has its tags, and archives or deletes it.
 
 If something goes wrong, tap **InkCross**, **More**, **Save a report**, and send back `Document/Crosswords/InkCross report.txt`. It has no puzzle titles, note names, handwriting or web addresses you typed in it.
+
+## Puzzle files of your own
+
+**Add my files** finds `.puz` and `.ipuz` files in `Document`, `EXPORT`, `INBOX`, `MyStyle`, `Note` and `SCREENSHOT`, in every folder inside them, and anywhere on an SD card. It also looks inside `.zip` files, so a pack of puzzles needs no unpacking. Supernote lets a plugin read nothing else, so move files from any other folder into one of these.
+
+With more than 30 new files, InkCross shows the folders first. Tap **Add** beside the ones you want, or **Add them all**. It copies the puzzles, and leaves your files as they are.
 
 ## Finding a puzzle again
 
@@ -52,17 +58,21 @@ InkCross also asks once a day by itself, when you get puzzles. It sends nothing 
 
 ## Downloads
 
-InkCross goes online only when you tap **Get today’s puzzles**, **Get 3**, **Try it** or **Look for one**. Every site is off until you turn it on.
+InkCross goes online only when you tap **Get today’s puzzles**, **Get more**, **Try it** or **Look for one**. Every site is off until you turn it on.
 
 | Site | What there is |
 |---|---|
-| Brendan Emmett Quigley | New crosswords on Mondays and Thursdays |
-| The Puzzle Pit | A new crossword on Mondays |
-| Canuck Crosswords | A new crossword with Canadian answers on Fridays |
-| Kegler's Kryptics | A collection of cryptic crosswords, three at a time |
-| Muller Monthly Music Meta | This year's monthly music crosswords, three at a time. Each hides one more answer |
+| Brendan Emmett Quigley | New crosswords on Mondays and Thursdays, and nearly 2,000 older ones |
+| The Puzzle Pit | A new crossword on Mondays, and over 100 older ones |
+| Canuck Crosswords | A new crossword with Canadian answers on Fridays, since November 2026 |
+| Cru Cryptics | Over 230 cryptic crosswords |
+| Steve Weyer | Over 350 crosswords, many of them small |
+| Kegler's Kryptics | About 90 cryptic crosswords |
+| Muller Monthly Music Meta | A music crossword for each month since 2023. Each hides one more answer |
 
 **Get today’s puzzles** also brings what you missed in the last week, and asks first if that is more than three. Each puzzle is downloaded once and saved as soon as it arrives. If the Wi-Fi goes, tap again later and the rest comes.
+
+**Get more**, beside each site, is for the older ones. Choose 5, 10 or 25, and InkCross takes the newest that you do not have yet. The next time it goes on from there. The site does not have to be on for this. To see what came from one site, use **Filter**.
 
 **Sites → Type an address** takes any `https` address of:
 
@@ -79,7 +89,7 @@ The puzzles belong to the people who made them. They are for your own solving, s
 | What | Where |
 |---|---|
 | Your notes | `Note/Crosswords` or the folder you chose, perhaps on an SD card, named like `2026-12-26 Universal [xw-7f3a2c].note`. Move or rename them as you like, but keep the `xw-…` code. |
-| Puzzle files | `Document/Crosswords` and `INBOX`, with their subfolders, and the top level of `Document` and `EXPORT`. InkCross only reads them. |
+| Puzzle files | Anywhere in `Document`, `EXPORT`, `INBOX`, `MyStyle`, `Note` or `SCREENSHOT`, or on an SD card. InkCross only reads them. |
 | The library | The plugin's private folder: `library/library.json`, and one file for each puzzle in `library/puzzles`. |
 | Your sites | `library/sources.json` in the same place: what you turned on, the addresses you typed, and which puzzles came already. |
 | Your letters | `library/letters.json` in the same place. **More → Forget my letters** removes them, also from the second copy. InkCross sends them nowhere, but a tablet that syncs its `Document` folder takes the second copy along. |

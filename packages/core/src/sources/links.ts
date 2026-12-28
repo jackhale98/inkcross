@@ -70,14 +70,14 @@ function nameInPath(path: string): string | undefined {
   return cleanLine(name.replace(/[_+-]+/g, ' ')) || undefined;
 }
 
-/** `match` looks at the path alone, so that "/player?file=x.puz" is not taken for a puzzle. */
-export function puzzleLinks(text: string, base: Address, match: RegExp, sameHost: boolean): FoundLink[] {
+/** `match` looks at the path alone, so that "/player?file=x.puz" is not taken for a puzzle. `hosts` says where a puzzle may be. */
+export function puzzleLinks(text: string, base: Address, match: RegExp, hosts: readonly string[] | 'any'): FoundLink[] {
   const found: FoundLink[] = [];
   const seen = new Set<string>();
   const pick = (part: string, once: boolean, about: (path: string) => Omit<FoundLink, 'url'>) => {
     for (const href of hrefs(part)) {
       const link = resolveLink(base, href);
-      if (!link || !match.test(link.path) || (sameHost && link.host !== base.host)) continue;
+      if (!link || !match.test(link.path) || (hosts !== 'any' && !hosts.includes(link.host))) continue;
       const url = addressText(link);
       if (seen.has(url)) continue;
       seen.add(url);

@@ -1,7 +1,7 @@
 import React, {useState} from 'react';
 import {StyleSheet, View} from 'react-native';
 
-import {HANDFUL, type SourceView} from '../library/Downloads';
+import type {SourceView} from '../library/Downloads';
 import {shortDate} from './dates';
 import {Button, Gap, Heading, Item, mm, Notice, Pager, Words} from './ui';
 
@@ -44,10 +44,12 @@ export function Sources({views, lines, year, onTurn, onMore, onRemove, onAddress
               <Gap />
             </>
           )}
-          {v.collection ? (
-            <Button label={`Get ${HANDFUL}`} onPress={() => onMore(v)} />
-          ) : (
-            <Button main={v.on} label={v.on ? 'On' : 'Off'} onPress={() => onTurn(v.id, !v.on)} />
+          {v.older && <Button label="Get more" onPress={() => onMore(v)} />}
+          {!v.collection && (
+            <>
+              {v.older && <Gap />}
+              <Button main={v.on} label={v.on ? 'On' : 'Off'} onPress={() => onTurn(v.id, !v.on)} />
+            </>
           )}
         </Item>
       ))}

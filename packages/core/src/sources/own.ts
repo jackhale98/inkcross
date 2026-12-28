@@ -47,6 +47,6 @@ export function ownSource(own: OwnSource): PuzzleSource | null {
     case 'dated':
       return datedUrlSource({ info, urlTemplate: own.address });
     case 'page':
-      return pageLinkSource({ info, pageUrl: own.address, match: /\.(i?puz|zip)$/i, sameHost: false });
+      return pageLinkSource({ info, page: n => (n === 1 ? own.address : undefined), match: /\.(i?puz|zip)$/i, hosts: 'any' });
   }
 }

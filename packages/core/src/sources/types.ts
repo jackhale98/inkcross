@@ -39,6 +39,11 @@ export interface Listing {
   refs: PuzzleRef[];
   etag?: string;
   lastModified?: string;
+  /** Going back through an archive: how many of its pages were read, whether that was all, the day the first one was read, and the newest puzzle on it. */
+  pages?: number;
+  end?: true;
+  day?: string;
+  top?: string;
 }
 
 export interface SourceInfo {
@@ -63,9 +68,22 @@ export interface ListQuery {
   last?: Listing;
 }
 
+export interface OlderQuery {
+  today: string;
+  http: HttpClient;
+  /** Puzzles that came already are not worth offering again. */
+  isNew: (key: string) => boolean;
+  /** Pages are read until there are this many. */
+  wanted: number;
+  /** Where the last time ended. */
+  last?: Listing;
+}
+
 export interface PuzzleSource {
   readonly info: SourceInfo;
   list(q: ListQuery): Promise<Listing>;
+  /** Everything the site has, newest first, a few pages at a time. */
+  older?(q: OlderQuery): Promise<Listing>;
   fetch(ref: PuzzleRef, http: HttpClient): Promise<HttpResponse>;
 }
 

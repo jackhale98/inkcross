@@ -45,3 +45,12 @@ The owner asked for more sources, for archiving and deleting puzzles, and whethe
 - What happens when the card is taken out: InkCross should say so, and find the note again when the card is back.
 - Whether a note moved to the card in the tablet's own file list is found by its code.
 - Whether the tablet has to be restarted after the update, because the Kotlin part changed (fact 40).
+
+## New with versionCode 8
+
+The owner asked for the best collections of puzzles, and for adding puzzle files from anywhere on the tablet.
+
+- Whether **Get more** brings older puzzles, and how long 25 of them take.
+- Whether **Add my files** finds a file in a folder such as `Note`, on an SD card and in a `.zip`, and how long it looks (fact 61).
+- Whether the folder list for many files fits the screen.
+- Whether the tablet has to be restarted after the update, because the Kotlin part changed again (fact 40).
